@@ -41,7 +41,7 @@ for l in 'abxy': par(l,56,56,redondo(l.upper()))
 for l in 'lr': par(l,96,36,lambda d,f,t,l=l: (f'<rect x="1" y="4" width="94" height="32" rx="16" fill="{S}"/>' if not d else '')+f'<rect x="1" y="{1+d}" width="94" height="32" rx="16" fill="{f}"/><text x="48" y="{23+d}" {F} font-size="17" fill="{t}">{l.upper()}</text>')
 for l in 'lr': par(l+'_alto',70,96,lambda d,f,t,l=l: (f'<rect x="1" y="4" width="68" height="92" rx="20" fill="{S}"/>' if not d else '')+f'<rect x="1" y="{1+d}" width="68" height="92" rx="20" fill="{f}"/><text x="35" y="{54+d}" {F} font-size="22" fill="{t}">{l.upper()}</text>')
 par('funcao',44,24,lambda d,f,t: (f'<rect x="1" y="4" width="42" height="20" rx="10" fill="{S}"/>' if not d else '')+f'<rect x="1" y="{1+d}" width="42" height="20" rx="10" fill="{f}"/>')
-ICONES=dict(menu='<path d="M8.500 5v14M15.500 5v14"/>',
+ICONES=dict(menu='<path d="M4 6h16M4 12h16M4 18h16"/>',
  acelerar='<path d="M13 19l8-7-8-7zM3 19l8-7-8-7z"/>',
  salvar='<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8"/>',
  carregar='<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2zM12 17v-6M9 13.500l3-3 3 3"/>')
@@ -62,12 +62,12 @@ tp=[(12,52,388,291),(12,349,388,291)]
 fundo('retrato',412,893,tp,laco(206,672,.8)+cor(206,860,18,B),[(136,883,'SELECT'),(276,883,'START')])
 ret=rep(412,893,'retrato',tp,[it(16,698,140,140,DIR,'direcional',10,False),it(340,740,56,56,['a'],'a'),it(287,791,56,56,['b'],'b'),it(287,689,56,56,['x'],'x'),it(234,740,56,56,['y'],'y'),
  it(16,652,96,36,['l'],'l',6),it(300,652,96,36,['r'],'r',6),it(114,848,44,24,['select'],'funcao'),it(254,848,44,24,['start'],'funcao'),
- it(34,3,40,40,['quickSave'],'salvar',4),it(82,3,40,40,['quickLoad'],'carregar',4),it(290,3,40,40,['menu'],'menu',4),it(338,3,40,40,['toggleFastForward'],'acelerar',4)])
+ it(34,3,40,40,['quickSave'],'salvar',4),it(82,3,40,40,['quickLoad'],'carregar',4),it(290,3,40,40,['toggleFastForward'],'acelerar',4),it(338,3,40,40,['menu'],'menu',4)])
 tl=[(125,16,318,238),(449,16,318,238)]
 fundo('paisagem',893,412,tl,laco(446,330,1.05),[(352,380,'SELECT'),(541,380,'START')])
 pai=rep(893,412,'paisagem',tl,[it(30,268,132,132,DIR,'direcional',10,False),it(824,312,48,48,['a'],'a'),it(780,356,48,48,['b'],'b'),it(780,268,48,48,['x'],'x'),it(736,312,48,48,['y'],'y'),
  it(27,78,70,96,['l'],'l_alto',8),it(796,78,70,96,['r'],'r_alto',8),it(330,342,44,24,['select'],'funcao'),it(519,342,44,24,['start'],'funcao'),
- it(20,22,40,40,['quickSave'],'salvar',4),it(68,22,40,40,['quickLoad'],'carregar',4),it(785,22,40,40,['menu'],'menu',4),it(833,22,40,40,['toggleFastForward'],'acelerar',4)])
+ it(20,22,40,40,['quickSave'],'salvar',4),it(68,22,40,40,['quickLoad'],'carregar',4),it(785,22,40,40,['toggleFastForward'],'acelerar',4),it(833,22,40,40,['menu'],'menu',4)])
 v=dict(portrait=ret,landscape=pai)
 info=dict(name='Natalic '+NOME,identifier='io.github.noirelab.natalic.skin.'+ID,gameTypeIdentifier='public.aoshuang.game.ds',debug=False,representations=dict(iphone=dict(edgeToEdge=v,standard=v)))
 z=zipfile.ZipFile(O+'../../Natalic-'+ID+'.manicskin','w',zipfile.ZIP_DEFLATED); z.writestr('info.json',json.dumps(info,indent=1))

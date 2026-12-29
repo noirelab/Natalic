@@ -4,6 +4,7 @@ import android.icu.text.SimpleDateFormat
 import android.text.format.DateUtils
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,14 +26,22 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -54,9 +63,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -70,6 +83,7 @@ private val RelevoApertado = Color.White.copy(alpha = 0.28f)
 private val FundoDaAcao = Color(0xA6101318)
 private val Contorno = Color.White.copy(alpha = 0.18f)
 private val Rotulo = Color(0xFFC3CBD6)
+private val Saida = Color(0xFFFF9C9C)
 
 @Composable
 fun TelaJogo(tela: JogoActivity) {
@@ -93,7 +107,7 @@ fun TelaJogo(tela: JogoActivity) {
         val disposicao = remember(tamanho, margem, telas) { disposicao(tamanho.width, tamanho.height, margem, telas) }
         val skin = if (tela.pronta) tela.skin(deitado) else null
         val acoes = remember(skin, disposicao) {
-            if (skin == null) disposicao.acoes else barraDeAcoes(tamanho.width, skin.second.acoesQueFaltam)
+            if (skin == null) disposicao.acoes else barraDeAcoes(tamanho.width, deitado, skin.second.acoesQueFaltam)
         }
         val encaixe = remember(skin, tamanho, acoes) { skin?.second?.encaixar(tamanho, acoes) }
         LaunchedEffect(disposicao, encaixe, tela.pronta) { tela.definirTela(encaixe ?: disposicao.jogo, tamanho, telas, skin?.second) }
@@ -103,9 +117,10 @@ fun TelaJogo(tela: JogoActivity) {
         val fundo = rememberFundo()
         Box(Modifier.fillMaxSize().fonteDoVidro(fundo)) {
             tela.captura?.let {
-                // Depois de girar, a superfície parada ainda tem o quadro na posição antiga
-                val girou = remember(it) { tamanho } != tamanho
-                if (girou) Box(Modifier.fillMaxSize().background(Cor.fundo))
+                // Depois de girar ou trocar o tema, a superfície parada ainda tem o quadro na posição antiga
+                val lugar = encaixe ?: disposicao.jogo
+                val mudou = remember(it) { lugar } != lugar
+                if (mudou) Box(Modifier.fillMaxSize().background(if (skin == null) Cor.fundo else Color.Black))
                 if (skin == null || encaixe == null) Image(it, null, Modifier.area(disposicao.jogo), contentScale = ContentScale.Fit)
                 // Um quadro capturado em outra disposição, antes de girar, não tem as telas onde a skin espera
                 else if (it.height > it.width) QuadroNaSkin(it, skin.second, Modifier.area(encaixe))
@@ -114,6 +129,12 @@ fun TelaJogo(tela: JogoActivity) {
             else if (tela.pronta && !tela.usandoControle) Controles(disposicao, tela.apertadas)
         }
 
+        LaunchedEffect(tela.aviso) {
+            if (tela.aviso == MOMENTO_SALVO) {
+                delay(2500)
+                tela.aviso = null
+            }
+        }
         when {
             !tela.pronta -> {
                 BackHandler { tela.sair() }
@@ -130,7 +151,7 @@ fun TelaJogo(tela: JogoActivity) {
                         top = margem.top.dp + 12.dp, bottom = margem.bottom.dp + if (deitado) 12.dp else 24.dp,
                     ),
                     if (deitado) Alignment.Center else Alignment.BottomCenter,
-                ) { Pausa(tela, fundo, deitado, telas) }
+                ) { Menu(tela, fundo, deitado, telas) }
                 tela.pergunta?.let { Perguntas(tela, it) }
             }
             else -> {
@@ -146,14 +167,8 @@ fun TelaJogo(tela: JogoActivity) {
                 Box(Modifier.fillMaxSize().then(dedos)) {
                     if (skin != null || !tela.usandoControle) BarraDeAcoes(acoes, tela.velocidade > 1) { tela.acionar(it, true) }
                 }
-                LaunchedEffect(tela.aviso) {
-                    if (tela.aviso == MOMENTO_SALVO) {
-                        delay(2500)
-                        tela.aviso = null
-                    }
-                }
                 tela.aviso?.let {
-                    Box(Modifier.fillMaxWidth().padding(top = maxOf(margem.top, 48f).dp + 8.dp, start = 12.dp, end = 12.dp), Alignment.TopCenter) {
+                    Box(Modifier.fillMaxWidth().padding(top = maxOf(margem.top, 56f).dp + 8.dp, start = 12.dp, end = 12.dp), Alignment.TopCenter) {
                         Aviso(it) { tela.aviso = null }
                     }
                 }
@@ -244,16 +259,27 @@ internal fun BarraDeAcoes(botoes: List<BotaoAcao>, acelerado: Boolean, aoTocar: 
         val (icone, rotulo) = when (botao.acao) {
             AcaoSkin.SALVAR -> R.drawable.ic_save to "Salvar momento"
             AcaoSkin.CARREGAR -> R.drawable.ic_folder_up to "Abrir último momento"
-            AcaoSkin.MENU -> R.drawable.ic_pause to "Pausar"
+            AcaoSkin.MENU -> R.drawable.ic_menu to "Menu"
             else -> R.drawable.ic_fast_forward to if (acelerado) "Voltar à velocidade normal" else "Acelerar"
         }
         val aceso = acelerado && botao.acao == AcaoSkin.ALTERNAR_VELOCIDADE
         val toque = if (aoTocar == null) Modifier else Modifier.toque(CircleShape) { aoTocar(botao.acao) }
-        Box(
-            Modifier.area(botao.area).then(toque).padding(4.dp)
-                .background(if (aceso) Cor.texto else FundoDaAcao, CircleShape).border(1.dp, Contorno, CircleShape),
-            Alignment.Center,
-        ) { Icone(icone, rotulo, cor = if (aceso) Cor.sobreClaro else Cor.texto, tamanho = 20.dp) }
+        val forma = if (botao.comNome) RoundedCornerShape(18.dp) else CircleShape
+        val fundo = Modifier.background(if (aceso) Cor.texto else FundoDaAcao, forma).border(1.dp, Contorno, forma)
+        val desenho = @Composable { Icone(icone, rotulo, cor = if (aceso) Cor.sobreClaro else Cor.texto, tamanho = 20.dp) }
+        if (botao.comNome) {
+            Column(Modifier.area(botao.area).then(toque), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.padding(top = 2.dp).size(54.dp, 36.dp).then(fundo), Alignment.Center) { desenho() }
+                val nome = when (botao.acao) {
+                    AcaoSkin.SALVAR -> "Salvar"
+                    AcaoSkin.CARREGAR -> "Abrir"
+                    AcaoSkin.MENU -> "Menu"
+                    else -> "Acelerar"
+                }
+                // O ícone já tem uma descrição mais completa para o leitor de tela
+                Texto(nome, Tipo.legenda, Modifier.padding(top = 1.dp).clearAndSetSemantics {}, Cor.texto)
+            }
+        } else Box(Modifier.area(botao.area).then(toque).padding(4.dp).then(fundo), Alignment.Center) { desenho() }
     }
 }
 
@@ -310,65 +336,155 @@ private fun Direcional(area: Rect, apertadas: Set<Int>) =
         drawPath(cruz, Contorno, style = Stroke(1.dp.toPx()))
     }
 
-// Pausa
+// Menu
+
+private enum class Pagina(val titulo: String) { INICIO(""), MOMENTOS("Momentos salvos"), TEMAS("Temas"), TELAS("Telas") }
 
 @Composable
-private fun Pausa(tela: JogoActivity, fundo: Fundo, deitado: Boolean, telas: Telas) {
+private fun Menu(tela: JogoActivity, fundo: Fundo, deitado: Boolean, telas: Telas) {
+    var pagina by rememberSaveable { mutableStateOf(Pagina.INICIO) }
     val foco = remember { FocusRequester() }
-    LaunchedEffect(tela.pergunta) { if (tela.pergunta == null) foco.requestFocus() }
-    val forma = RoundedCornerShape(32.dp)
-    val painel = Modifier.widthIn(max = if (deitado) 800.dp else 440.dp).vidro(fundo, forma, 0.66f)
-        .verticalScroll(rememberScrollState()).padding(20.dp)
-    val principal = @Composable {
-        Cabecalho(tela)
-        BotaoPrincipal("Continuar", R.drawable.ic_play, Modifier.padding(top = 18.dp).fillMaxWidth().focusRequester(foco), tela::continuar)
-        tela.aviso?.let { Aviso(it, Modifier.padding(top = 12.dp)) { tela.aviso = null } }
-    }
-    val saidas = @Composable {
-        Row(Modifier.fillMaxWidth().padding(top = 18.dp), Arrangement.spacedBy(12.dp)) {
-            BotaoSecundario("Reiniciar…", Modifier.weight(1f), R.drawable.ic_rotate_ccw) { tela.pergunta = Pergunta.Reiniciar }
-            BotaoSecundario("Sair", Modifier.weight(1f), R.drawable.ic_log_out) { tela.sair() }
+    LaunchedEffect(tela.pergunta, pagina) { if (tela.pergunta == null) foco.requestFocus() }
+    BackHandler(tela.pergunta == null && pagina != Pagina.INICIO) { pagina = Pagina.INICIO }
+    Column(
+        Modifier.widthIn(max = if (deitado) 700.dp else 440.dp).fillMaxWidth().vidro(fundo, RoundedCornerShape(32.dp), 0.8f)
+            .verticalScroll(rememberScrollState()).padding(20.dp),
+    ) {
+        if (pagina == Pagina.INICIO) {
+            Cabecalho(tela)
+            tela.aviso?.let { Aviso(it, Modifier.padding(top = 12.dp)) { tela.aviso = null } }
+            Inicio(tela, deitado, telas, foco) { pagina = it }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BotaoRedondo(R.drawable.ic_arrow_left, "Voltar ao menu", Modifier.focusRequester(foco)) { pagina = Pagina.INICIO }
+                Texto(pagina.titulo, Tipo.secao, Modifier.padding(start = 12.dp).semantics { heading() })
+            }
+            tela.aviso?.let { Aviso(it, Modifier.padding(top = 12.dp)) { tela.aviso = null } }
+            Spacer(Modifier.height(16.dp))
+            when (pagina) {
+                Pagina.MOMENTOS -> Momentos(tela)
+                Pagina.TEMAS -> Temas(tela, deitado)
+                else -> DisposicaoDasTelas(telas) { tela.escolherTelas(deitado, it) }
+            }
         }
     }
+}
+
+@Composable
+private fun Inicio(tela: JogoActivity, deitado: Boolean, telas: Telas, foco: FocusRequester, aoAbrir: (Pagina) -> Unit) {
+    val continuar = @Composable { modifier: Modifier -> BotaoPrincipal("Continuar", R.drawable.ic_play, modifier.focusRequester(foco), tela::continuar) }
+    val reiniciar = @Composable { modifier: Modifier ->
+        BotaoSecundario("Reiniciar…", modifier, R.drawable.ic_rotate_ccw) { tela.pergunta = Pergunta.Reiniciar }
+    }
+    val sair = @Composable { modifier: Modifier -> BotaoSecundario("Sair do jogo", modifier, R.drawable.ic_log_out, Saida) { tela.sair() } }
     if (deitado) {
-        Row(painel, Arrangement.spacedBy(28.dp)) {
-            Column(Modifier.weight(1f)) {
-                principal()
-                Velocidade(tela)
-                saidas()
+        Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            continuar(Modifier.weight(1f))
+            reiniciar(Modifier)
+            sair(Modifier)
+        }
+    } else continuar(Modifier.padding(top = 18.dp).fillMaxWidth())
+
+    val pontos = tela.momentos.size
+    val skin = tela.skin(deitado)
+    val nomeDoTema = if (skin == null) "Natalic" else tela.temas.find { it.first == skin.first }?.second?.nome?.removePrefix("Natalic ").orEmpty()
+    LaunchedEffect(Unit) { tela.lerTemas() }
+    val atalhos = listOf<@Composable (Modifier) -> Unit>(
+        { Atalho(R.drawable.ic_save, "Salvar", "Novo ponto", it) { tela.salvarMomento() } },
+        { Atalho(R.drawable.ic_folder_up, "Abrir", if (pontos == 1) "1 ponto" else "$pontos pontos", it) { aoAbrir(Pagina.MOMENTOS) } },
+        {
+            Atalho(R.drawable.ic_fast_forward, "Velocidade", "${tela.velocidade}x", it, aceso = tela.velocidade > 1) {
+                tela.mudarVelocidade(tela.velocidade % 4 + 1)
             }
-            Column(Modifier.weight(1f)) {
-                Momentos(tela, primeiro = true)
-                if (tela.skin(deitado) == null) DisposicaoDasTelas(telas) { tela.escolherTelas(deitado, it) }
+        },
+        { Atalho(R.drawable.ic_palette, "Temas", nomeDoTema, it) { aoAbrir(Pagina.TEMAS) } },
+        {
+            Atalho(R.drawable.ic_layout_panel_top, "Telas", if (skin == null) telas.rotulo else "Do tema", it) {
+                if (skin == null) aoAbrir(Pagina.TELAS) else tela.aviso = "Este tema já define o lugar das telas. Para mudar, use o tema Natalic."
+            }
+        },
+        { Atalho(R.drawable.ic_sparkles, "Imagem", if (tela.hd) "HD" else "Original", it, aoTocar = tela::alternarHd) },
+        {
+            Atalho(if (tela.som) R.drawable.ic_volume_2 else R.drawable.ic_volume_x, "Som", if (tela.som) "Ligado" else "Desligado", it, aoTocar = tela::alternarSom)
+        },
+        {
+            Atalho(
+                if (tela.vibrar) R.drawable.ic_vibrate else R.drawable.ic_vibrate_off, "Vibração", if (tela.vibrar) "Ligada" else "Desligada", it,
+                aoTocar = tela::alternarVibracao,
+            )
+        },
+    )
+    Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) {
+        for (linha in atalhos.chunked(4)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for (atalho in linha) atalho(Modifier.weight(1f)) }
+    }
+    if (!deitado) {
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
+            reiniciar(Modifier.weight(1f))
+            sair(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun Atalho(@DrawableRes icone: Int, nome: String, valor: String, modifier: Modifier, aceso: Boolean = false, aoTocar: () -> Unit) = Column(
+    modifier.heightIn(min = 84.dp).toque(RoundedCornerShape(18.dp), aoTocar = aoTocar).background(Cor.relevo).padding(horizontal = 4.dp, vertical = 10.dp),
+    Arrangement.Center, Alignment.CenterHorizontally,
+) {
+    Icone(icone, null, cor = if (aceso) Cor.destaque else Cor.texto, tamanho = 24.dp)
+    Texto(nome, Tipo.apoioForte, Modifier.padding(top = 5.dp))
+    Texto(valor, Tipo.legenda, cor = if (aceso) Cor.destaque else Rotulo)
+}
+
+@Composable
+private fun BotaoRedondo(@DrawableRes icone: Int, descricao: String, modifier: Modifier = Modifier, aoTocar: () -> Unit) =
+    Box(modifier.size(48.dp).toque(CircleShape, aoTocar = aoTocar).background(Cor.relevo), Alignment.Center) { Icone(icone, descricao) }
+
+/** Troca o tema com o jogo parado atrás, já no visual escolhido. */
+@Composable
+private fun Temas(tela: JogoActivity, deitado: Boolean) {
+    val atual = tela.skin(deitado)?.first ?: SKIN_NATALIC
+    val soNeste = deitado in tela.temaProprio
+    val versoes = remember(tela.temas, deitado) { tela.temas.mapNotNull { (id, skin) -> skin.versao(deitado, false)?.let { Triple(id, skin.nome, it) } } }
+    val largura = if (deitado) 220.dp else 108.dp
+    val lista = rememberLazyListState()
+    LaunchedEffect(versoes) { lista.scrollToItem((versoes.indexOfFirst { it.first == atual } + 1).coerceAtLeast(0)) }
+    LazyRow(state = lista, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = SKIN_NATALIC) {
+            Box(Modifier.width(largura)) {
+                Cartao("Natalic", atual == SKIN_NATALIC, deitado, { tela.escolherTema(deitado, SKIN_NATALIC, soNeste) }) { PreviaNatalic(deitado) }
             }
         }
-    } else {
-        Column(painel) {
-            principal()
-            Momentos(tela)
-            Velocidade(tela)
-            if (tela.skin(deitado) == null) DisposicaoDasTelas(telas) { tela.escolherTelas(deitado, it) }
-            saidas()
+        items(versoes, key = { it.first }) { (id, nome, versao) ->
+            Box(Modifier.width(largura)) {
+                Cartao(nome, atual == id, deitado, { tela.escolherTema(deitado, id, soNeste) }) { PreviaSkin(id, versao) }
+            }
         }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp).toque(RoundedCornerShape(16.dp), Role.Switch) { tela.escolherTema(deitado, atual, !soNeste) }
+            .semantics { toggleableState = ToggleableState(soNeste) }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Texto("Só neste jogo", Tipo.rotulo)
+            Texto(if (soNeste) "Os outros jogos não mudam" else "Vale para todos os jogos sem tema próprio", Tipo.apoio, cor = Rotulo, linhas = 2)
+        }
+        Chave(soNeste)
     }
 }
 
 @Composable
 private fun Cabecalho(tela: JogoActivity) = Row(verticalAlignment = Alignment.CenterVertically) {
-    tela.jogo?.let { Capa(it, Modifier.size(56.dp), 14.dp) }
-    Column(Modifier.padding(start = 14.dp)) {
-        Texto(tela.jogo?.titulo.orEmpty(), Tipo.secao)
+    tela.jogo?.let { Capa(it, Modifier.size(52.dp), 14.dp) }
+    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+        Texto(tela.jogo?.titulo.orEmpty(), Tipo.rotulo)
         tela.salvoEm?.let { Texto(if (DateUtils.isToday(it)) "Salvo às ${quando(it)}" else "Salvo em ${quando(it)}", Tipo.apoio, cor = Rotulo) }
     }
+    BotaoRedondo(R.drawable.ic_x, "Fechar menu", aoTocar = tela::continuar)
 }
 
 @Composable
-private fun Secao(titulo: String, primeiro: Boolean = false) =
-    Texto(titulo, Tipo.apoioForte, Modifier.padding(top = if (primeiro) 0.dp else 16.dp, bottom = 8.dp), Rotulo)
-
-@Composable
-private fun Momentos(tela: JogoActivity, primeiro: Boolean = false) {
-    Secao("Momentos salvos", primeiro)
+private fun Momentos(tela: JogoActivity) {
     val forma = RoundedCornerShape(14.dp)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
         Column(
@@ -396,22 +512,6 @@ private fun Momentos(tela: JogoActivity, primeiro: Boolean = false) {
     }
 }
 
-@Composable
-private fun Velocidade(tela: JogoActivity) {
-    Secao("Velocidade")
-    val forma = RoundedCornerShape(24.dp)
-    Row(Modifier.fillMaxWidth().height(48.dp).background(Cor.relevo, forma)) {
-        for (valor in 1..4) {
-            val atual = valor == tela.velocidade
-            Box(
-                Modifier.weight(1f).height(48.dp).semantics { selected = atual }.toque(forma, Role.RadioButton) { tela.mudarVelocidade(valor) }
-                    .padding(4.dp).background(if (atual) Cor.texto else Color.Transparent, forma),
-                Alignment.Center,
-            ) { Texto("${valor}x", Tipo.apoioForte, cor = if (atual) Cor.sobreClaro else Cor.texto) }
-        }
-    }
-}
-
 /** Retângulos em dp de cada tela. Verdadeiro marca a tela de toque. */
 private fun miniatura(telas: Telas): List<Pair<Rect, Boolean>> = when (telas) {
     Telas.EM_PE -> listOf(Rect(27f, 10f, 51f, 28f) to false, Rect(27f, 30f, 51f, 48f) to true)
@@ -422,7 +522,6 @@ private fun miniatura(telas: Telas): List<Pair<Rect, Boolean>> = when (telas) {
 
 @Composable
 private fun DisposicaoDasTelas(atual: Telas, aoEscolher: (Telas) -> Unit) {
-    Secao("Telas")
     val forma = RoundedCornerShape(14.dp)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         for (telas in Telas.entries) {

@@ -22,22 +22,31 @@ class Botao(val tecla: Int, val rotulo: String, val area: Rect)
 /** Posição de tudo na tela de jogo, em dp. */
 class Disposicao(val jogo: Rect, val direcional: Rect, val botoes: List<Botao>, val acoes: List<BotaoAcao>)
 
-class BotaoAcao(val acao: AcaoSkin, val area: Rect)
+class BotaoAcao(val acao: AcaoSkin, val area: Rect) {
+    val comNome get() = area.width > area.height
+}
 
 private fun caixa(x: Float, y: Float, largura: Float, altura: Float) = Rect(Offset(x, y), Size(largura, altura))
 
-private const val LADO_ACAO = 48f
+/** Com o celular em pé cabe o nome embaixo de cada ação. */
+private const val LARGURA_ACAO = 64f
+private const val ALTURA_ACAO = 56f
+private const val LADO_ACAO_COMPACTA = 48f
 
 /**
- * Salvar e carregar no canto esquerdo do alto da tela, pausar e acelerar no direito. O meio fica livre para a câmera.
+ * Salvar e abrir no canto esquerdo do alto da tela, acelerar e menu no direito. O meio fica livre para a câmera.
  * Só entram as ações em [quais], para não repetir as que uma skin já desenha.
  */
-fun barraDeAcoes(largura: Float, quais: Set<AcaoSkin> = ACOES, esquerda: Float = 10f, direita: Float = 10f): List<BotaoAcao> {
+fun barraDeAcoes(
+    largura: Float, compacta: Boolean, quais: Set<AcaoSkin> = ACOES, esquerda: Float = 8f, direita: Float = 8f,
+): List<BotaoAcao> {
+    val w = if (compacta) LADO_ACAO_COMPACTA else LARGURA_ACAO
+    val h = if (compacta) LADO_ACAO_COMPACTA else ALTURA_ACAO
     val nosCantos = listOf(
-        AcaoSkin.SALVAR to esquerda, AcaoSkin.CARREGAR to esquerda + LADO_ACAO,
-        AcaoSkin.MENU to largura - direita - 2 * LADO_ACAO, AcaoSkin.ALTERNAR_VELOCIDADE to largura - direita - LADO_ACAO,
+        AcaoSkin.SALVAR to esquerda, AcaoSkin.CARREGAR to esquerda + w,
+        AcaoSkin.ALTERNAR_VELOCIDADE to largura - direita - 2 * w, AcaoSkin.MENU to largura - direita - w,
     )
-    return nosCantos.filter { it.first in quais }.map { (acao, x) -> BotaoAcao(acao, caixa(x, 0f, LADO_ACAO, LADO_ACAO)) }
+    return nosCantos.filter { it.first in quais }.map { (acao, x) -> BotaoAcao(acao, caixa(x, 0f, w, h)) }
 }
 
 /** Ações que todo tema oferece durante o jogo. */
@@ -58,7 +67,7 @@ private fun emPe(w: Float, h: Float, margem: Rect): Disposicao {
     val topo = h - margem.bottom - 262f
     val meio = w / 2
     return Disposicao(
-        jogo = Rect(0f, margem.top.coerceAtLeast(LADO_ACAO), w, topo),
+        jogo = Rect(0f, margem.top.coerceAtLeast(ALTURA_ACAO), w, topo),
         direcional = caixa(16f, topo + 64, 144f, 144f),
         botoes = losango(w - 160, topo + 64, 48f) + listOf(
             Botao(KeyEvent.KEYCODE_BUTTON_L1, "L", caixa(16f, topo + 10, 96f, 44f)),
@@ -66,7 +75,7 @@ private fun emPe(w: Float, h: Float, margem: Rect): Disposicao {
             Botao(KeyEvent.KEYCODE_BUTTON_SELECT, "Select", caixa(meio - 94, topo + 212, 88f, 40f)),
             Botao(KeyEvent.KEYCODE_BUTTON_START, "Start", caixa(meio + 6, topo + 212, 88f, 40f)),
         ),
-        acoes = barraDeAcoes(w),
+        acoes = barraDeAcoes(w, compacta = false),
     )
 }
 
@@ -76,7 +85,7 @@ private fun deitado(w: Float, h: Float, margem: Rect, telas: Telas): Disposicao 
     val direita = w - margem.right - 10 - 3 * lado
     val jogo = Rect(esquerda + 3 * lado + 8, 0f, direita - 8, h)
     // Em cima do L e do R ficam as ações
-    val alto = (h / 2 - 1.5f * lado - 87).coerceAtLeast(LADO_ACAO + 6)
+    val alto = (h / 2 - 1.5f * lado - 87).coerceAtLeast(LADO_ACAO_COMPACTA + 6)
     val centro = (h / 2 - 1.5f * lado).coerceAtLeast(alto + 52)
 
     // No layout Foco sobra um vão embaixo da tela menor, e os botões do meio cabem nele
@@ -104,7 +113,7 @@ private fun deitado(w: Float, h: Float, margem: Rect, telas: Telas): Disposicao 
             Botao(KeyEvent.KEYCODE_BUTTON_L1, "L", caixa(esquerda + 10, alto, 118f, 44f)),
             Botao(KeyEvent.KEYCODE_BUTTON_R1, "R", caixa(direita + 3 * lado - 128, alto, 118f, 44f)),
         ),
-        acoes = barraDeAcoes(w, esquerda = esquerda, direita = margem.right + 10),
+        acoes = barraDeAcoes(w, compacta = true, esquerda = esquerda, direita = margem.right + 10),
     )
 }
 

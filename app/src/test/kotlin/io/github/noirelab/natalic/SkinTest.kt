@@ -144,7 +144,7 @@ class SkinTest {
         for (nome in SKINS_EMBUTIDAS.values) for ((w, h) in listOf(412f to 915f, 412f to 892f, 360f to 780f)) for (deitado in listOf(false, true)) {
             val versao = ArquivosSkin(pasta).run { abrir(importar(File("src/main/assets/skins/$nome").inputStream()))!! }.versao(deitado, false)!!
             val tela = if (deitado) Size(h, w) else Size(w, h)
-            val barra = barraDeAcoes(tela.width, versao.acoesQueFaltam)
+            val barra = barraDeAcoes(tela.width, deitado, versao.acoesQueFaltam)
             val encaixe = versao.encaixar(tela, barra)
             assertEquals(nome, ACOES, barra.map { it.acao }.toSet() + versao.itens.mapNotNull { it.acao })
             for (acao in barra) for (area in versao.telas.map { it.destino } + versao.itens.map { it.area }) {
@@ -152,6 +152,14 @@ class SkinTest {
             }
             assertTrue(nome, encaixe.bottom <= tela.height + 0.1f)
         }
+    }
+
+    @Test
+    fun `quem usava uma rosa antiga passa para a nova`() {
+        val jogo = Jogo(File(pasta, "jogo").apply { mkdirs() })
+        val skins = ArquivosSkin(pasta)
+        skins.escolher(jogo, false, "89d8d4059b38fa44e5c00077a28477709fc3a93ab8b33c8596273bdec7794df4")
+        assertEquals(SKINS_EMBUTIDAS.entries.first { it.value == "NATALIC_medio.manicskin" }.key, skins.escolhas(jogo)[false])
     }
 
     @Test

@@ -207,17 +207,24 @@ fun BotaoPrincipal(texto: String, @DrawableRes icone: Int?, modifier: Modifier =
 }
 
 @Composable
-fun BotaoSecundario(texto: String, modifier: Modifier = Modifier, @DrawableRes icone: Int? = null, aoTocar: () -> Unit) {
+fun BotaoSecundario(texto: String, modifier: Modifier = Modifier, @DrawableRes icone: Int? = null, cor: Color = Cor.texto, aoTocar: () -> Unit) {
     val forma = RoundedCornerShape(26.dp)
     Row(
         modifier.height(52.dp).toque(forma, aoTocar = aoTocar).background(Cor.relevo).padding(horizontal = 20.dp),
         Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         Alignment.CenterVertically,
     ) {
-        if (icone != null) Icone(icone, null, tamanho = 20.dp)
-        Texto(texto, Tipo.rotulo)
+        if (icone != null) Icone(icone, null, cor = cor, tamanho = 20.dp)
+        Texto(texto, Tipo.rotulo, cor = cor)
     }
 }
+
+/** Só o desenho: quem chama cuida do toque e do que o leitor de tela diz. */
+@Composable
+fun Chave(ligada: Boolean) = Box(
+    Modifier.size(52.dp, 32.dp).background(if (ligada) Cor.destaque else Color.White.copy(alpha = 0.16f), CircleShape).padding(4.dp),
+    if (ligada) Alignment.CenterEnd else Alignment.CenterStart,
+) { Box(Modifier.size(24.dp).background(if (ligada) Cor.sobreClaro else Cor.texto, CircleShape)) }
 
 /** Botão redondo de vidro só com ícone. [descricao] é lida pelo leitor de tela. */
 @Composable

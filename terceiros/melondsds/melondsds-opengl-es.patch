@@ -1,0 +1,280 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 30aefe1..15010f4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -78,7 +78,7 @@ set(OPENGL_PROFILE ${DEFAULT_OPENGL_PROFILE} CACHE STRING "OpenGL profile to use
+ set_property(CACHE OPENGL_PROFILE PROPERTY STRINGS OpenGL OpenGLES2 OpenGLES3)
+ 
+ if (ENABLE_OPENGL AND (NOT OPENGL_PROFILE STREQUAL "OpenGL"))
+-    message(FATAL_ERROR "melonDS does not support OpenGL ES yet")
++    message(STATUS "OpenGL ES")
+ endif()
+ 
+ if (APPLE)
+diff --git a/cmake/libretro-common.cmake b/cmake/libretro-common.cmake
+index 0487266..ef42a51 100644
+--- a/cmake/libretro-common.cmake
++++ b/cmake/libretro-common.cmake
+@@ -90,24 +90,24 @@ endif ()
+ 
+ if (HAVE_OPENGL OR HAVE_OPENGLES)
+     target_sources(libretro-common PRIVATE
+-        ${libretro-common_SOURCE_DIR}/gfx/gl_capabilities.c
+-        ${libretro-common_SOURCE_DIR}/glsym/rglgen.c
++#        ${libretro-common_SOURCE_DIR}/gfx/gl_capabilities.c
++#        ${libretro-common_SOURCE_DIR}/glsym/rglgen.c
+         )
+ endif()
+ 
+ if (HAVE_OPENGL)
+-    target_sources(libretro-common PRIVATE ${libretro-common_SOURCE_DIR}/glsym/glsym_gl.c)
++#    target_sources(libretro-common PRIVATE ${libretro-common_SOURCE_DIR}/glsym/glsym_gl.c)
+     # OpenGL is deliberately not linked; see src/libretro/PlatformOGLPrivate.h
+     target_include_directories(libretro-common PUBLIC SYSTEM ${OPENGL_INCLUDE_DIR})
+ endif ()
+ 
+ if (HAVE_OPENGLES2)
+-    target_sources(libretro-common PRIVATE ${libretro-common_SOURCE_DIR}/glsym/glsym_es2.c)
++#    target_sources(libretro-common PRIVATE ${libretro-common_SOURCE_DIR}/glsym/glsym_es2.c)
+     target_include_directories(libretro-common PUBLIC SYSTEM ${OpenGLES_V2_INCLUDE_DIR})
+ endif ()
+ 
+ if (HAVE_OPENGLES3 OR HAVE_OPENGLES31 OR HAVE_OPENGLES32)
+-    target_sources(libretro-common PRIVATE ${libretro-common_SOURCE_DIR}/glsym/glsym_es3.c)
++#    target_sources(libretro-common PRIVATE ${libretro-common_SOURCE_DIR}/glsym/glsym_es3.c)
+ endif()
+ 
+ if (HAVE_OPENGLES31)
+diff --git a/src/libretro/CMakeLists.txt b/src/libretro/CMakeLists.txt
+index d8b1062..d6c504f 100644
+--- a/src/libretro/CMakeLists.txt
++++ b/src/libretro/CMakeLists.txt
+@@ -240,7 +240,11 @@ elseif (HAVE_OPENGLES31)
+     target_link_libraries(melondsds_libretro PUBLIC OpenGLES::OpenGLESv31)
+     target_include_directories(melondsds_libretro SYSTEM PUBLIC "${OpenGLES_V31_INCLUDE_DIR}")
+ elseif (HAVE_OPENGLES32)
+-    target_link_libraries(melondsds_libretro PUBLIC OpenGLES::OpenGLESv32)
++    if (ANDROID)
++        target_link_libraries(melondsds_libretro PUBLIC GLESv3)
++    else ()
++        target_link_libraries(melondsds_libretro PUBLIC GLESv2)
++    endif ()
+     target_include_directories(melondsds_libretro SYSTEM PUBLIC "${OpenGLES_V32_INCLUDE_DIR}")
+ endif ()
+ 
+diff --git a/src/libretro/PlatformOGLPrivate.h b/src/libretro/PlatformOGLPrivate.h
+index 8abec16..ba80310 100644
+--- a/src/libretro/PlatformOGLPrivate.h
++++ b/src/libretro/PlatformOGLPrivate.h
+@@ -21,7 +21,12 @@
+ #define GL_SILENCE_DEPRECATION
+ #endif
+ 
+-#if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
++#if defined(HAVE_OPENGLES)
++// OpenGL ES 3.2 is linked directly; glsym only covers 3.0
++#include <GLES3/gl32.h>
++#include <GLES2/gl2ext.h>
++#include <retro_common_api.h>
++#elif defined(HAVE_OPENGL)
+ #include <glsym/glsym.h>
+ #endif
+ 
+@@ -214,19 +219,9 @@ RETRO_END_DECLS
+ #endif
+ 
+ #ifdef HAVE_OPENGLES
+-#define GL_UNSIGNED_SHORT_1_5_5_5_REV GL_UNSIGNED_SHORT_1_5_5_5_REV_EXT
+ #define GL_WRITE_ONLY GL_WRITE_ONLY_OES
+-#define GL_BGRA GL_BGRA_EXT
+-#define glBindFragDataLocation glBindFragDataLocationEXT
+ #define glClearDepth glClearDepthf
+-#define glColorMaski glColorMaskiEXT
+ #define glDepthRange glDepthRangef
+-#define glFramebufferTexture glFramebufferTextureEXT
+-#define glMapBuffer glMapBufferOES
+-
+-#ifndef GL_READ_ONLY
+-#define GL_READ_ONLY 0x88B8
+-#endif
+ 
+ RETRO_BEGIN_DECLS
+ void glDrawBuffer(GLenum buf);
+diff --git a/src/libretro/format.cpp b/src/libretro/format.cpp
+index 78ab324..3c01cba 100644
+--- a/src/libretro/format.cpp
++++ b/src/libretro/format.cpp
+@@ -61,12 +61,16 @@ auto fmt::formatter<MelonDsDs::FormattedGLEnum>::format(MelonDsDs::FormattedGLEn
+         case GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT:
+             name = "GL_FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT";
+             break;
++#ifndef HAVE_OPENGLES
+         case GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER:
+             name = "GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER";
+             break;
++#endif
++#ifndef HAVE_OPENGLES
+         case GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER:
+             name = "GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER";
+             break;
++#endif
+         case GL_FRAMEBUFFER_UNSUPPORTED:
+             name = "GL_FRAMEBUFFER_UNSUPPORTED";
+             break;
+diff --git a/src/libretro/glsl/melondsds.frag b/src/libretro/glsl/melondsds.frag
+index cfd37d9..030017c 100644
+--- a/src/libretro/glsl/melondsds.frag
++++ b/src/libretro/glsl/melondsds.frag
+@@ -1,4 +1,12 @@
+-#version 140
++#version 320 es
++precision highp float;
++precision highp int;
++precision highp sampler2D;
++precision highp isampler2D;
++precision highp usampler2D;
++precision highp sampler2DArray;
++precision highp isampler2DArray;
++precision highp usampler2DArray;
+ layout(std140) uniform uConfig
+ {
+     vec2 uScreenSize;
+@@ -9,7 +17,7 @@ layout(std140) uniform uConfig
+ };
+ uniform sampler2DArray ScreenTex;
+ smooth in vec3 fTexcoord;
+-out vec4 oColor;
++layout(location = 0) out vec4 oColor;
+ void main()
+ {
+     vec4 pixel = texture(ScreenTex, fTexcoord);
+diff --git a/src/libretro/glsl/melondsds.vert b/src/libretro/glsl/melondsds.vert
+index b7a6e16..da790da 100644
+--- a/src/libretro/glsl/melondsds.vert
++++ b/src/libretro/glsl/melondsds.vert
+@@ -1,4 +1,12 @@
+-#version 140
++#version 320 es
++precision highp float;
++precision highp int;
++precision highp sampler2D;
++precision highp isampler2D;
++precision highp usampler2D;
++precision highp sampler2DArray;
++precision highp isampler2DArray;
++precision highp usampler2DArray;
+ layout(std140) uniform uConfig
+ {
+     vec2 uScreenSize;
+@@ -14,7 +22,7 @@ void main()
+ {
+     vec4 fpos;
+     fpos.xy = ((vPosition * 2.0) / uScreenSize) - 1.0;
+-    fpos.y *= -1;
++    fpos.y *= -1.0;
+     fpos.z = 0.0;
+     fpos.w = 1.0;
+     gl_Position = fpos;
+diff --git a/src/libretro/render/opengl.cpp b/src/libretro/render/opengl.cpp
+index d2aec34..feb9750 100644
+--- a/src/libretro/render/opengl.cpp
++++ b/src/libretro/render/opengl.cpp
+@@ -28,8 +28,10 @@
+ #include <GPU_Soft.h>
+ #include <NDS.h>
+ 
++#ifndef HAVE_OPENGLES
+ #include <gfx/gl_capabilities.h>
+ #include <glsym/rglgen.h>
++#endif
+ #include <retro_assert.h>
+ #include <embedded/melondsds_fragment_shader.h>
+ #include <embedded/melondsds_vertex_shader.h>
+@@ -40,6 +42,15 @@
+ #include "screenlayout.hpp"
+ #include "tracy.hpp"
+ 
++// Core since OpenGL ES 3.2
++static bool HasDebugLabels() {
++#ifdef HAVE_OPENGLES
++    return true;
++#else
++    return gl_check_capability(GL_CAPS_DEBUG);
++#endif
++}
++
+ using glm::ivec2;
+ using glm::mat3;
+ using glm::vec2;
+@@ -180,7 +191,7 @@ MelonDsDs::OpenGLRenderState::OpenGLRenderState(RenderMode mode) : _mode(mode) {
+     // Its compute renderer's shaders are "#version 430 core", so that one needs 4.3.
+     // The frontend gets exactly one version request per context,
+     // which is why each render mode gets its own OpenGLRenderState.
+-    _hw_render.context_type = RETRO_HW_CONTEXT_OPENGL_CORE;
++    _hw_render.context_type = RETRO_HW_CONTEXT_OPENGLES_VERSION;
+     _hw_render.version_major = LEGACY_GL_VERSION.first;
+     _hw_render.version_minor = LEGACY_GL_VERSION.second;
+ #ifdef HAVE_COMPUTE_RENDERER
+@@ -206,8 +217,10 @@ MelonDsDs::OpenGLRenderState::OpenGLRenderState(RenderMode mode) : _mode(mode) {
+     }
+ 
+     retro_assert(_hw_render.debug_context == wantsDebugContext);
++#ifndef HAVE_OPENGLES
+ 
+     gl_query_core_context_set(_hw_render.context_type == RETRO_HW_CONTEXT_OPENGL_CORE);
++#endif
+ }
+ 
+ MelonDsDs::OpenGLRenderState::~OpenGLRenderState() noexcept {
+@@ -225,7 +238,9 @@ MelonDsDs::OpenGLRenderState::~OpenGLRenderState() noexcept {
+         _tracyCapture = std::nullopt;
+ #endif
+     }
++#ifndef HAVE_OPENGLES
+     gl_query_core_context_unset();
++#endif
+ 
+     // Disable OpenGL hardware rendering;
+     // this may not actually tear down the OpenGL context
+@@ -247,6 +262,7 @@ void MelonDsDs::OpenGLRenderState::ContextReset(melonDS::NDS& nds, const CoreCon
+         throw opengl_not_initialized_exception();
+     }
+ 
++#ifndef HAVE_OPENGLES
+     // The core doesn't link against OpenGL,
+     // so the OpenGL 1.0/1.1 functions that glsym doesn't cover
+     // must be resolved before we make our first OpenGL call
+@@ -273,6 +289,7 @@ void MelonDsDs::OpenGLRenderState::ContextReset(melonDS::NDS& nds, const CoreCon
+ 
+     // Now resolve everything else that glsym knows about
+     rglgen_resolve_symbols(_hw_render.get_proc_address);
++#endif
+     TracyGpuContext; // Must be called AFTER the function pointers are bound!
+ 
+     const char *vendor   = (const char*)glGetString(GL_VENDOR);
+@@ -356,6 +373,16 @@ void MelonDsDs::OpenGLRenderState::CheckContextVersion() {
+     glGetIntegerv(GL_MAJOR_VERSION, &_contextVersion.first);
+     glGetIntegerv(GL_MINOR_VERSION, &_contextVersion.second);
+ 
++#ifdef HAVE_OPENGLES
++    // An OpenGL ES frontend may hand us any 3.x context, and the shaders are "#version 320 es"
++    if (_contextVersion < LEGACY_GL_VERSION) {
++        throw opengl_not_initialized_exception(
++            fmt::format("OpenGL ES {}.{} context is too old", _contextVersion.first, _contextVersion.second),
++            "This device doesn't support OpenGL ES 3.2; using software rendering instead."
++        );
++    }
++#endif
++
+     // Only the compute renderer needs checking:
+     // the frontend can't give us a core-profile context older than 3.2 (there's no such thing),
+     // but it can give us one older than 4.3.
+@@ -419,7 +446,7 @@ void MelonDsDs::OpenGLRenderState::SetUpCoreOpenGlState(const CoreConfig& config
+ 
+     {
+         ZoneScopedN("gl_check_capability");
+-        _openGlDebugAvailable = gl_check_capability(GL_CAPS_DEBUG);
++        _openGlDebugAvailable = HasDebugLabels();
+     }
+     if (_openGlDebugAvailable) {
+         retro::debug("OpenGL debugging extensions are available");

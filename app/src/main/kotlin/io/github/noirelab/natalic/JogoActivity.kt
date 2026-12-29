@@ -109,7 +109,15 @@ class JogoActivity : ComponentActivity() {
     private var arte: Bitmap? = null
 
     /** Skin que vale em cada orientação, com o identificador. Sem ela, o jogo usa o visual do Natalic. */
-    private var skins = emptyMap<Boolean, Pair<String, VersaoSkin>>()
+    private var skins by mutableStateOf(emptyMap<Boolean, Pair<String, VersaoSkin>>())
+
+    /** Temas instalados, lidos quando o menu os mostra. */
+    var temas by mutableStateOf(emptyList<Pair<String, Skin>>())
+        private set
+
+    /** Orientações em que este jogo tem um tema só dele. */
+    var temaProprio by mutableStateOf(emptySet<Boolean>())
+        private set
 
     fun skin(deitado: Boolean) = skins[deitado]
 
@@ -122,7 +130,13 @@ class JogoActivity : ComponentActivity() {
     @Volatile private var sramGravada: ByteArray? = null
     @Volatile private var falhaDaSramAvisada = false
 
-    private var vibrar = false
+    private val ajustes by lazy { ArquivoAjustes(this) }
+    var vibrar by mutableStateOf(true)
+        private set
+    var som by mutableStateOf(true)
+        private set
+    var hd by mutableStateOf(true)
+        private set
     private var teclasDoToque = emptySet<Int>()
     private var teclasFisicas = emptySet<Int>()
     private var teclasDosEixos = emptySet<Int>()
@@ -135,7 +149,6 @@ class JogoActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         esconderBarras()
-        vibrar = intent.getBooleanExtra("vibrar", true)
         superficie = SurfaceView(this)
         setContent { TelaJogo(this) }
 
@@ -182,6 +195,9 @@ class JogoActivity : ComponentActivity() {
                 nucleo.mkdirs()
                 lerLayouts(jogo)
                 lerSkins(jogo)
+                vibrar = ajustes.ligado(ArquivoAjustes.VIBRACAO)
+                som = ajustes.ligado(ArquivoAjustes.SOM)
+                hd = ajustes.ligado(ArquivoAjustes.HD)
                 salvoEm = jogo.jogadoEm
                 momentos = Biblioteca(this@JogoActivity).momentos(jogo)
                 if (jogo.sram.exists()) jogo.sram.readBytes() else null
@@ -196,7 +212,7 @@ class JogoActivity : ComponentActivity() {
 
         // A sessão guarda estes valores entre um jogo e outro
         sessao.frameSpeed = 1
-        sessao.audioEnabled = true
+        sessao.audioEnabled = som
         telasNoCore = telas(resources.configuration.run { screenWidthDp > screenHeightDp })
         sessao.create(
             SessionConfig(
@@ -205,8 +221,9 @@ class JogoActivity : ComponentActivity() {
                 systemDirectory = filesDir.absolutePath,
                 savesDirectory = nucleo.absolutePath,
                 variables = arrayOf(
-                    // O core pede OpenGL de desktop e o LibretroDroid só oferece OpenGL ES
-                    Variable("melonds_render_mode", "software"),
+                    // Sem OpenGL ES 3.2, o próprio core volta para software, na resolução original
+                    Variable("melonds_render_mode", "opengl"),
+                    resolucao(),
                     Variable("melonds_touch_mode", "touch"),
                     Variable("melonds_number_of_screen_layouts", "1"),
                     // No Foco, a tela menor mostra só a de cima
@@ -491,7 +508,39 @@ class JogoActivity : ComponentActivity() {
     fun mudarVelocidade(nova: Int) {
         velocidade = nova
         sessao.frameSpeed = nova
-        sessao.audioEnabled = nova == 1
+        sessao.audioEnabled = som && nova == 1
+    }
+
+    fun alternarSom() {
+        som = !som
+        sessao.audioEnabled = som && velocidade == 1
+        guardarAjuste(ArquivoAjustes.SOM, som)
+    }
+
+    fun alternarVibracao() {
+        vibrar = !vibrar
+        guardarAjuste(ArquivoAjustes.VIBRACAO, vibrar)
+    }
+
+    fun alternarHd() {
+        hd = !hd
+        operar("Não consegui trocar a resolução.") { sessao.updateVariables(resolucao()) }
+        guardarAjuste(ArquivoAjustes.HD, hd)
+    }
+
+    /** Em 4x cada tela do DS tem 1024 pontos de largura, perto dos 1080 de um celular em pé. */
+    private fun resolucao() = Variable("melonds_opengl_resolution", if (hd) "4" else "1")
+
+    private fun guardarAjuste(chave: String, ligado: Boolean) = operar("Não consegui guardar este ajuste.") { ajustes.mudar(chave, ligado) }
+
+    fun lerTemas() = operar("Não consegui ler os temas.") { temas = ArquivosSkin(this).listar() }
+
+    /** Com [soNesteJogo], os outros jogos continuam como estão. Sem, o tema vira o padrão e este jogo passa a segui-lo. */
+    fun escolherTema(deitado: Boolean, id: String, soNesteJogo: Boolean) = operar("Não consegui guardar a escolha do tema.") { jogo ->
+        val arquivos = ArquivosSkin(this)
+        if (!soNesteJogo) arquivos.escolher(null, deitado, id)
+        arquivos.escolher(jogo, deitado, id.takeIf { soNesteJogo })
+        lerSkins(jogo)
     }
 
     // Telas
@@ -502,6 +551,7 @@ class JogoActivity : ComponentActivity() {
     private fun lerSkins(jogo: Jogo) {
         val tablet = resources.configuration.smallestScreenWidthDp >= 600
         val arquivos = ArquivosSkin(this)
+        temaProprio = arquivos.escolhas(jogo).keys
         skins = buildMap {
             for (deitado in listOf(false, true)) {
                 val (id, skin) = arquivos.daVez(jogo, deitado) ?: continue
@@ -649,7 +699,7 @@ class JogoActivity : ComponentActivity() {
         private fun comecaCom(dados: ByteArray, inicio: ByteArray) =
             dados.size >= inicio.size && inicio.indices.all { dados[it] == inicio[it] }
 
-        fun abrir(context: Context, jogo: Jogo, vibrar: Boolean): Intent =
-            Intent(context, JogoActivity::class.java).putExtra("jogo", jogo.id).putExtra("vibrar", vibrar)
+        fun abrir(context: Context, jogo: Jogo): Intent =
+            Intent(context, JogoActivity::class.java).putExtra("jogo", jogo.id)
     }
 }

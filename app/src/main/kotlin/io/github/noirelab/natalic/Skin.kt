@@ -108,7 +108,7 @@ class Skin private constructor(val nome: String, private val versoes: Map<String
 
         fun ler(json: String): Skin = try {
             val info = JSONObject(json)
-            if (info.getString("gameTypeIdentifier") !in JOGOS_DS) throw SkinInvalida("Esta skin é de outro console, não de Nintendo DS.")
+            if (info.getString("gameTypeIdentifier") !in JOGOS_DS) throw SkinInvalida("Este tema é de outro console, não de Nintendo DS.")
             val versoes = buildMap {
                 val aparelhos = info.getJSONObject("representations")
                 for (aparelho in listOf("iphone", "ipad")) {
@@ -123,19 +123,19 @@ class Skin private constructor(val nome: String, private val versoes: Map<String
                     }
                 }
             }
-            if (versoes.isEmpty()) throw SkinInvalida("Esta skin não tem uma versão para celular.")
+            if (versoes.isEmpty()) throw SkinInvalida("Este tema não tem uma versão para celular.")
             Skin(info.getString("name").trim().ifEmpty { "Sem nome" }.take(80), versoes)
         } catch (erro: JSONException) {
-            throw SkinInvalida("O arquivo de configuração da skin está incompleto ou corrompido.").apply { initCause(erro) }
+            throw SkinInvalida("O arquivo de configuração do tema está incompleto ou corrompido.").apply { initCause(erro) }
         }
 
         private fun versao(dados: JSONObject, deitado: Boolean): VersaoSkin {
             val medida = dados.getJSONObject("mappingSize")
             val tamanho = Size(medida.numero("width"), medida.numero("height"))
-            if (tamanho.width <= 0 || tamanho.height <= 0) throw SkinInvalida("A skin informa um tamanho de tela inválido.")
+            if (tamanho.width <= 0 || tamanho.height <= 0) throw SkinInvalida("O tema informa um tamanho de tela inválido.")
             val folgaGeral = dados.optJSONObject("extendedEdges")
             val itens = dados.optJSONArray("items").objetos().also {
-                if (it.size > MAIS_ITENS) throw SkinInvalida("Esta skin tem botões demais.")
+                if (it.size > MAIS_ITENS) throw SkinInvalida("Este tema tem botões demais.")
             }.mapNotNull { item(it, tamanho, folgaGeral) }
             val imagens = dados.optJSONObject("assets")
             val fundo = listOf("resizable", "large", "medium", "small").firstNotNullOfOrNull { imagens?.texto(it) }
@@ -220,10 +220,17 @@ const val SKIN_NATALIC = "natalic"
 val SKINS_EMBUTIDAS = mapOf(
     "6ff544f2c1c896df5896387196e4a123b9a40c256bd3a8c0ec5b49ee83209fd1" to "DS.manicskin",
     "63184a8618c7dfd01427ce952849af60cb30dcbbcba5b8e956f17cd519e54fc0" to "DS_FLEX.manicskin",
+    "37b5b9bd9f065bc45c7f473875640dc68ef3ea3275f1e8c0016551c277163647" to "NATALIC_clarinho.manicskin",
+    "c9fa87b44777c367936d6baaf9a4dde4e864c903fed17d1453b1d534915b81f8" to "NATALIC_medio.manicskin",
+    "8007fe9a3bd984a67929e18b3fba0a65a05fde50d8a2aae8e4b2fb2df71b2085" to "NATALIC_forte.manicskin",
+)
+
+/** Versões antigas de skins embutidas e a que ficou no lugar. Quem as escolheu passa para a nova. */
+private val SKINS_SUBSTITUIDAS = mapOf(
     "ebd3a2c6b08928d591b29f69a8fe36baa4af4d08393c0cb892c14467a567bb75" to "NATALIC_clarinho.manicskin",
     "89d8d4059b38fa44e5c00077a28477709fc3a93ab8b33c8596273bdec7794df4" to "NATALIC_medio.manicskin",
     "44975c35958c9467be865a6c53e1fa44376eaef127b2d0d992245ddfc58215aa" to "NATALIC_forte.manicskin",
-)
+).mapValues { (_, nome) -> SKINS_EMBUTIDAS.entries.first { it.value == nome }.key }
 
 /** Em uma cor já multiplicada, nenhum canal passa do alfa. Pixels no formato da memória, com o alfa no byte alto. */
 internal fun semMultiplicar(pixels: IntArray): Boolean = pixels.any {
@@ -240,6 +247,7 @@ class ArquivosSkin(private val raiz: File) {
 
     fun instalarEmbutidas(context: Context) {
         for ((id, nome) in SKINS_EMBUTIDAS) if (!File(raiz, "$id.skin").exists()) context.assets.open("skins/$nome").use(::importar)
+        for (antiga in SKINS_SUBSTITUIDAS.keys) File(raiz, "$antiga.skin").delete()
     }
 
     /** Skin escolhida em cada orientação (a chave diz se é deitado), para um jogo ou, sem ele, a padrão. */
@@ -247,7 +255,7 @@ class ArquivosSkin(private val raiz: File) {
         val arquivo = arquivoDeEscolhas(jogo)
         if (!arquivo.exists()) return emptyMap()
         val dados = Properties().apply { arquivo.inputStream().use { load(it) } }
-        return buildMap { for (deitado in listOf(false, true)) dados.getProperty(chave(deitado))?.let { put(deitado, it) } }
+        return buildMap { for (deitado in listOf(false, true)) dados.getProperty(chave(deitado))?.let { put(deitado, SKINS_SUBSTITUIDAS[it] ?: it) } }
     }
 
     /** Com [id] nulo, o jogo volta a seguir a padrão. */
@@ -295,7 +303,7 @@ class ArquivosSkin(private val raiz: File) {
                     val lidos = origem.read(bloco)
                     if (lidos < 0) break
                     total += lidos
-                    if (total > MAIOR_SKIN) throw SkinInvalida("Este arquivo é grande demais para ser uma skin.")
+                    if (total > MAIOR_SKIN) throw SkinInvalida("Este arquivo é grande demais para ser um tema.")
                     resumo.update(bloco, 0, lidos)
                     saida.write(bloco, 0, lidos)
                 }
@@ -381,13 +389,13 @@ class ArquivosSkin(private val raiz: File) {
 
     private fun lerArquivo(arquivo: File): Skin = try {
         ZipFile(arquivo).use { zip ->
-            val info = zip.conteudo("info.json", MAIOR_INFO) ?: throw SkinInvalida("Este arquivo não é uma skin do Manic EMU nem do Delta.")
+            val info = zip.conteudo("info.json", MAIOR_INFO) ?: throw SkinInvalida("Este arquivo não é um tema do Manic EMU nem do Delta.")
             Skin.ler(info.decodeToString().removePrefix("\uFEFF"))
         }
     } catch (erro: ZipException) {
-        throw SkinInvalida("Este arquivo não é uma skin do Manic EMU nem do Delta.").apply { initCause(erro) }
+        throw SkinInvalida("Este arquivo não é um tema do Manic EMU nem do Delta.").apply { initCause(erro) }
     } catch (erro: IOException) {
-        throw SkinInvalida("Não consegui ler esta skin.").apply { initCause(erro) }
+        throw SkinInvalida("Não consegui ler este tema.").apply { initCause(erro) }
     }
 
     /** Limita o que é lido de fato: o tamanho declarado no zip pode mentir. */
@@ -399,7 +407,7 @@ class ArquivosSkin(private val raiz: File) {
             while (true) {
                 val lidos = origem.read(bloco)
                 if (lidos < 0) return saida.toByteArray()
-                if (saida.size() + lidos > limite) throw SkinInvalida("Um arquivo dentro da skin é grande demais.")
+                if (saida.size() + lidos > limite) throw SkinInvalida("Um arquivo dentro do tema é grande demais.")
                 saida.write(bloco, 0, lidos)
             }
         }

@@ -162,6 +162,16 @@ class NucleoTest {
     }
 
     @Test
+    fun `ajustes comecam ligados e guardam cada mudanca`() {
+        val ajustes = ArquivoAjustes(File(pasta, "ajustes.properties"))
+        assertTrue(ajustes.ligado(ArquivoAjustes.SOM))
+        ajustes.mudar(ArquivoAjustes.SOM, false)
+        ajustes.mudar(ArquivoAjustes.VIBRACAO, true)
+        assertFalse(ajustes.ligado(ArquivoAjustes.SOM))
+        assertTrue(ajustes.ligado(ArquivoAjustes.VIBRACAO))
+    }
+
+    @Test
     fun `direcional cobre oito direcoes e tem centro neutro`() {
         val area = Rect(0f, 0f, 150f, 150f)
         assertEquals(emptySet<Int>(), direcoes(area, Offset(76f, 74f)))

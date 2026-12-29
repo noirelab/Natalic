@@ -176,7 +176,7 @@ fun TelaSkins(estado: EstadoLauncher, jogo: Jogo?, margem: PaddingValues, aoFech
                         Modifier.size(48.dp).toque(CircleShape, aoTocar = aoFechar).background(Cor.superficie),
                         Alignment.Center,
                     ) { Icone(R.drawable.ic_arrow_left, "Voltar", tamanho = 24.dp) }
-                    Texto(if (jogo == null) "Skins" else "Skin do jogo", Tipo.display, Modifier.padding(top = 12.dp).semantics { heading() })
+                    Texto(if (jogo == null) "Temas" else "Tema do jogo", Tipo.display, Modifier.padding(top = 12.dp).semantics { heading() })
                     Texto(jogo?.titulo ?: "Vale para todos os jogos", Tipo.apoio, cor = Cor.secundario, linhas = 2)
                     Row(Modifier.padding(top = 20.dp).fillMaxWidth().background(Cor.superficie, CircleShape).padding(4.dp)) {
                         for ((nome, valor) in listOf("Em pé" to false, "Deitado" to true)) {
@@ -208,22 +208,18 @@ fun TelaSkins(estado: EstadoLauncher, jogo: Jogo?, margem: PaddingValues, aoFech
                     nome, escolhida == id, deitado, { estado.escolherSkin(jogo, deitado, id) },
                     aoSegurar = if (id in SKINS_EMBUTIDAS) null else ({ excluir = id }),
                 ) {
-                    Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
-                        val area = Modifier.aspectRatio(versao.tamanho.width / versao.tamanho.height)
-                        QuadroNaSkin(ImageBitmap.imageResource(R.drawable.previa_jogo), versao, area)
-                        DesenhoSkin(id, versao, area)
-                    }
+                    PreviaSkin(id, versao)
                 }
             }
         }
         BotaoVidro(
-            fundo, R.drawable.ic_plus, "Importar skin", Modifier.align(Alignment.BottomEnd).padding(margem), 64.dp,
+            fundo, R.drawable.ic_plus, "Importar tema", Modifier.align(Alignment.BottomEnd).padding(margem), 64.dp,
         ) { estado.escolher { seletor.launch(arrayOf("*/*")) } }
     }
 
     estado.skins.find { it.first == excluir }?.let { (id, skin) ->
         Janela({ excluir = null }) {
-            Dialogo("Excluir ${skin.nome}?", "Os jogos que usam esta skin voltam ao visual do Natalic.", { excluir = null }) {
+            Dialogo("Excluir ${skin.nome}?", "Os jogos que usam este tema voltam ao visual do Natalic.", { excluir = null }) {
                 BotaoSecundario("Cancelar", Modifier.weight(1f).focoInicial()) { excluir = null }
                 BotaoSecundario("Excluir", Modifier.weight(1f)) {
                     excluir = null
@@ -234,9 +230,16 @@ fun TelaSkins(estado: EstadoLauncher, jogo: Jogo?, margem: PaddingValues, aoFech
     }
 }
 
+@Composable
+internal fun PreviaSkin(id: String, versao: VersaoSkin) = Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
+    val area = Modifier.aspectRatio(versao.tamanho.width / versao.tamanho.height)
+    QuadroNaSkin(ImageBitmap.imageResource(R.drawable.previa_jogo), versao, area)
+    DesenhoSkin(id, versao, area)
+}
+
 /** Os controles de verdade, desenhados como em um celular de 412 x 915 dp e reduzidos até caber. */
 @Composable
-private fun PreviaNatalic(deitado: Boolean) = BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics {}.background(Color(0xFF1A0A06))) {
+internal fun PreviaNatalic(deitado: Boolean) = BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics {}.background(Color(0xFF1A0A06))) {
     val tela = if (deitado) Size(915f, 412f) else Size(412f, 915f)
     val telas = if (deitado) Telas.FOCO else Telas.EM_PE
     val disposicao = disposicao(tela.width, tela.height, Rect.Zero, telas)
@@ -258,7 +261,7 @@ private fun PreviaNatalic(deitado: Boolean) = BoxWithConstraints(Modifier.fillMa
 }
 
 @Composable
-private fun Cartao(
+internal fun Cartao(
     nome: String,
     escolhido: Boolean,
     deitado: Boolean,

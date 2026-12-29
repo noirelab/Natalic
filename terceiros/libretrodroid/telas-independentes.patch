@@ -383,10 +383,18 @@ index 7f7da44..f1d8da0 100644
  
      public static native byte[] serializeState();
 diff --git a/libretrodroid/src/main/java/com/swordfish/libretrodroid/session/LibretroDroidSession.kt b/libretrodroid/src/main/java/com/swordfish/libretrodroid/session/LibretroDroidSession.kt
-index 6fa213a..d3dbdb8 100644
+index 6fa213a..d953252 100644
 --- a/libretrodroid/src/main/java/com/swordfish/libretrodroid/session/LibretroDroidSession.kt
 +++ b/libretrodroid/src/main/java/com/swordfish/libretrodroid/session/LibretroDroidSession.kt
-@@ -53,6 +53,16 @@ object LibretroDroidSession {
+@@ -12,6 +12,7 @@ import com.swordfish.libretrodroid.KtUtils.awaitUninterruptibly
+ import com.swordfish.libretrodroid.KtUtils.runOnUIThread
+ import com.swordfish.libretrodroid.LibretroDroid
+ import com.swordfish.libretrodroid.RumbleEvent
++import com.swordfish.libretrodroid.ShaderConfig
+ import com.swordfish.libretrodroid.Variable
+ import com.swordfish.libretrodroid.toNativeShader
+ import kotlinx.coroutines.channels.BufferOverflow
+@@ -53,6 +54,21 @@ object LibretroDroidSession {
          send { LibretroDroid.setViewport(rect.left, rect.top, rect.width(), rect.height()) }
      }
  
@@ -396,6 +404,11 @@ index 6fa213a..d3dbdb8 100644
 +        send { LibretroDroid.setScreens(rects) }
 +    }
 +
++    /** Replaces the shader chosen in [SessionConfig] while the game runs. */
++    fun setShader(shader: ShaderConfig) {
++        send { LibretroDroid.setShaderConfig(shader.toNativeShader()) }
++    }
++
 +    private fun List<ScreenRegion>.toNativeRects(): FloatArray = flatMap { region ->
 +        listOf(region.source, region.destination).flatMap { listOf(it.left, it.top, it.width(), it.height()) }
 +    }.toFloatArray()
@@ -403,7 +416,7 @@ index 6fa213a..d3dbdb8 100644
      @MainThread
      fun create(
          config: SessionConfig,
-@@ -228,6 +238,7 @@ object LibretroDroidSession {
+@@ -228,6 +244,7 @@ object LibretroDroidSession {
          LibretroDroid.setAudioEnabled(audioEnabled)
          LibretroDroid.setFrameSpeed(frameSpeed)
          LibretroDroid.setViewport(viewport.left, viewport.top, viewport.width(), viewport.height())

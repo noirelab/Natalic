@@ -230,7 +230,7 @@ fun Launcher(estado: EstadoLauncher, aoJogar: (Jogo) -> Unit) {
         opcoes != null -> Janela({ opcoesDe = null }) {
             Dialogo(opcoes.titulo, null, { opcoesDe = null }) {
                 Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
-                    BotaoSecundario("Escolher skin", Modifier.fillMaxWidth(), R.drawable.ic_gamepad_2) {
+                    BotaoSecundario("Escolher tema", Modifier.fillMaxWidth(), R.drawable.ic_gamepad_2) {
                         skinsDe = opcoes.id
                         opcoesDe = null
                     }
@@ -606,7 +606,7 @@ private fun Ajustes(estado: EstadoLauncher, margem: PaddingValues, aoAbrirSkins:
     ) {
         fun nome(deitado: Boolean) = estado.skins.find { it.first == estado.skinPadrao[deitado] }?.second?.nome ?: "Natalic"
         Column(Modifier.weight(1f)) {
-            Texto("Skins", Tipo.rotulo)
+            Texto("Temas", Tipo.rotulo)
             val resumo = if (nome(false) == nome(true)) nome(false) else "${nome(false)} em pé, ${nome(true)} deitado"
             Texto(resumo, Tipo.apoio, cor = Cor.secundario, linhas = 3)
         }
@@ -623,10 +623,7 @@ private fun Ajustes(estado: EstadoLauncher, margem: PaddingValues, aoAbrirSkins:
             Texto("Vibração", Tipo.rotulo)
             Texto("Vibrar ao tocar nos controles da tela", Tipo.apoio, cor = Cor.secundario, linhas = 3)
         }
-        Box(
-            Modifier.size(52.dp, 32.dp).background(if (estado.vibrar) Cor.destaque else Color.White.copy(alpha = 0.16f), CircleShape).padding(4.dp),
-            if (estado.vibrar) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.size(24.dp).background(if (estado.vibrar) Cor.sobreClaro else Cor.texto, CircleShape)) }
+        Chave(estado.vibrar)
     }
     Texto("Sobre", Tipo.secao, Modifier.padding(top = 32.dp, bottom = 12.dp).semantics { heading() })
     Column(Modifier.fillMaxWidth().background(Cor.superficie, forma).padding(20.dp), Arrangement.spacedBy(16.dp)) {
@@ -634,7 +631,7 @@ private fun Ajustes(estado: EstadoLauncher, margem: PaddingValues, aoAbrirSkins:
         Linha("Natalic", "GPL-3.0")
         Linha("melonDS DS", "GPL-3.0")
         Linha("LibretroDroid", "GPL-3.0")
-        Linha("Skins oficiais do Manic EMU", "CC BY 4.0")
+        Linha("Temas oficiais do Manic EMU", "CC BY 4.0")
         Linha("Fonte Figtree", "OFL 1.1")
         Linha("Ícones Lucide", "ISC")
     }

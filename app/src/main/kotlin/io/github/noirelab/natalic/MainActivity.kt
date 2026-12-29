@@ -25,8 +25,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val VIBRAR = "vibrar"
-
 class MainActivity : ComponentActivity() {
     private val estado by viewModels<EstadoLauncher>()
 
@@ -45,7 +43,7 @@ class MainActivity : ComponentActivity() {
 
     private fun jogar(jogo: Jogo) {
         // SINGLE_TOP: dois toques rápidos não abrem o jogo duas vezes
-        startActivity(JogoActivity.abrir(this, jogo, estado.vibrar).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        startActivity(JogoActivity.abrir(this, jogo).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
 }
 
@@ -53,7 +51,7 @@ class MainActivity : ComponentActivity() {
 class EstadoLauncher(app: Application) : AndroidViewModel(app) {
     private val biblioteca = Biblioteca(app)
     private val arquivosSkin = ArquivosSkin(app)
-    private val ajustes = app.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
+    private val ajustes = ArquivoAjustes(app)
 
     // Uma operação por vez: uma listagem antiga nunca chega depois de uma mais nova
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -68,12 +66,14 @@ class EstadoLauncher(app: Application) : AndroidViewModel(app) {
         private set
     var erro by mutableStateOf<String?>(null)
 
-    private var vibrarAtual by mutableStateOf(ajustes.getBoolean(VIBRAR, true))
+    private var vibrarAtual by mutableStateOf(true)
     var vibrar: Boolean
         get() = vibrarAtual
         set(valor) {
             vibrarAtual = valor
-            ajustes.edit { putBoolean(VIBRAR, valor) }
+            viewModelScope.launch {
+                tentar("Não consegui guardar este ajuste.") { withContext(fila) { ajustes.mudar(ArquivoAjustes.VIBRACAO, valor) } }
+            }
         }
 
     init {
@@ -85,7 +85,14 @@ class EstadoLauncher(app: Application) : AndroidViewModel(app) {
     }
 
     fun recarregar() {
-        viewModelScope.launch { ler() }
+        viewModelScope.launch {
+            ler()
+            // O menu do jogo também muda estes dois
+            tentar("Não consegui ler os ajustes.") {
+                vibrarAtual = withContext(fila) { ajustes.ligado(ArquivoAjustes.VIBRACAO) }
+                skinPadrao = withContext(fila) { arquivosSkin.escolhas(null) }
+            }
+        }
     }
 
     fun importar(uri: Uri) = trabalhar("Adicionando jogo", "Não consegui adicionar este jogo. Tente escolher o arquivo de novo.") {
@@ -110,7 +117,7 @@ class EstadoLauncher(app: Application) : AndroidViewModel(app) {
     var skinsDoJogo by mutableStateOf(emptyMap<Boolean, String>())
         private set
 
-    private suspend fun prepararSkins() = tentar("Não consegui preparar as skins.") {
+    private suspend fun prepararSkins() = tentar("Não consegui preparar os temas.") {
         withContext(fila) { arquivosSkin.instalarEmbutidas(getApplication<Application>()) }
         skins = withContext(fila) { arquivosSkin.listar() }
         skinPadrao = withContext(fila) { arquivosSkin.escolhas(null) }
@@ -119,13 +126,13 @@ class EstadoLauncher(app: Application) : AndroidViewModel(app) {
     fun abrirSkinsDo(jogo: Jogo) {
         skinsDoJogo = emptyMap()
         viewModelScope.launch {
-            tentar("Não consegui ler a skin deste jogo.") { skinsDoJogo = withContext(fila) { arquivosSkin.escolhas(jogo) } }
+            tentar("Não consegui ler o tema deste jogo.") { skinsDoJogo = withContext(fila) { arquivosSkin.escolhas(jogo) } }
         }
     }
 
     fun escolherSkin(jogo: Jogo?, deitado: Boolean, id: String?) {
         viewModelScope.launch {
-            tentar("Não consegui guardar a escolha da skin.") {
+            tentar("Não consegui guardar a escolha do tema.") {
                 val novas = withContext(fila) {
                     arquivosSkin.escolher(jogo, deitado, id)
                     arquivosSkin.escolhas(jogo)
@@ -135,11 +142,11 @@ class EstadoLauncher(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun importarSkin(uri: Uri) = trabalhar("Adicionando skin", "Não consegui adicionar esta skin. Tente escolher o arquivo de novo.") {
+    fun importarSkin(uri: Uri) = trabalhar("Adicionando tema", "Não consegui adicionar este tema. Tente escolher o arquivo de novo.") {
         arquivosSkin.importar(getApplication<Application>(), uri)
     }
 
-    fun excluirSkin(id: String) = trabalhar("Excluindo skin", "Não consegui excluir a skin. Tente de novo.") { arquivosSkin.excluir(id) }
+    fun excluirSkin(id: String) = trabalhar("Excluindo tema", "Não consegui excluir o tema. Tente de novo.") { arquivosSkin.excluir(id) }
 
     /** Abre um seletor do sistema, que pode não existir em alguns aparelhos. */
     fun escolher(abrir: () -> Unit) {
