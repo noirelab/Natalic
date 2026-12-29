@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+
+# Jogos e BIOS nunca entram no repositório, exceto o homebrew de teste
+*.nds
+*.sav
+bios*.bin
+firmware*.bin
+!app/src/debug/assets/motmot.nds
