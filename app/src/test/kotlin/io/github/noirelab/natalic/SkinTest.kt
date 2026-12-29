@@ -129,6 +129,15 @@ class SkinTest {
     }
 
     @Test
+    fun `recusa medidas absurdas e json sem fim`() {
+        fun recusa(json: String) = assertTrue(runCatching { Skin.ler(json) }.exceptionOrNull() is SkinInvalida)
+        recusa(completa.replace("\"width\": 400, \"height\": 800", "\"width\": 0.001, \"height\": 800"))
+        recusa(completa.replace("\"x\": 200, \"y\": 600", "\"x\": 3e38, \"y\": 600"))
+        recusa("[".repeat(1_000_000))
+        recusa("""{"representations": """ + "[".repeat(1_000_000))
+    }
+
+    @Test
     fun `importa, lista e exclui`() {
         val skins = ArquivosSkin(pasta)
         val id = skins.importar(zip("info.json" to completa.toByteArray()))

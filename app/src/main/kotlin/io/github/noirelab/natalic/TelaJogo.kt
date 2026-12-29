@@ -344,6 +344,8 @@ private enum class Pagina(val titulo: String) { INICIO(""), MOMENTOS("Momentos s
 private fun Menu(tela: JogoActivity, fundo: Fundo, deitado: Boolean, telas: Telas) {
     var pagina by rememberSaveable { mutableStateOf(Pagina.INICIO) }
     val foco = remember { FocusRequester() }
+    // Ao girar para uma orientação com tema, a disposição das telas passa a ser dele
+    if (pagina == Pagina.TELAS && tela.skin(deitado) != null) pagina = Pagina.INICIO
     LaunchedEffect(tela.pergunta, pagina) { if (tela.pergunta == null) foco.requestFocus() }
     BackHandler(tela.pergunta == null && pagina != Pagina.INICIO) { pagina = Pagina.INICIO }
     Column(

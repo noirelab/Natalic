@@ -166,12 +166,13 @@ class Biblioteca(private val raiz: File) {
                 }
             }
         } else {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("sem dados")
+            fun decodificar(opcoes: BitmapFactory.Options) =
+                (context.contentResolver.openInputStream(uri) ?: throw IOException("sem dados")).use { BitmapFactory.decodeStream(it, null, opcoes) }
             val opcoes = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opcoes)
+            decodificar(opcoes)
             opcoes.inSampleSize = (maxOf(opcoes.outWidth, opcoes.outHeight) / MAIOR_CAPA).coerceAtLeast(1)
             opcoes.inJustDecodeBounds = false
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opcoes) ?: throw IOException("imagem inválida")
+            decodificar(opcoes) ?: throw IOException("imagem inválida")
         }
         val saida = ByteArrayOutputStream()
         imagem.compress(Bitmap.CompressFormat.JPEG, 90, saida)

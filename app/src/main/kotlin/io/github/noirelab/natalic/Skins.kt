@@ -72,7 +72,12 @@ fun DesenhoSkin(id: String, versao: VersaoSkin, modifier: Modifier = Modifier, a
         val imagens by produceState(emptyMap<String, ImageBitmap>(), id, versao, largura, altura) {
             value = withContext(Dispatchers.IO) {
                 val arquivos = ArquivosSkin(context)
-                versao.tamanhosDasImagens(largura, altura).mapNotNull { (nome, medida) ->
+                // Um tema normal usa perto de duas telas de imagens. O teto evita que um malfeito esgote a memória
+                var pixels = 8L * largura * altura
+                versao.tamanhosDasImagens(largura, altura).entries.takeWhile { (_, medida) ->
+                    pixels -= medida.width.toLong() * medida.height
+                    pixels >= 0
+                }.mapNotNull { (nome, medida) ->
                     arquivos.imagem(context, id, nome, medida.width, medida.height)?.let { nome to it.asImageBitmap() }
                 }.toMap()
             }

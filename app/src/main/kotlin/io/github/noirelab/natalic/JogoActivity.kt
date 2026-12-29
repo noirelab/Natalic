@@ -1,6 +1,7 @@
 package io.github.noirelab.natalic
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -197,7 +198,7 @@ class JogoActivity : ComponentActivity() {
                 lerSkins(jogo)
                 vibrar = ajustes.ligado(ArquivoAjustes.VIBRACAO)
                 som = ajustes.ligado(ArquivoAjustes.SOM)
-                hd = ajustes.ligado(ArquivoAjustes.HD)
+                hd = temHd && ajustes.ligado(ArquivoAjustes.HD)
                 salvoEm = jogo.jogadoEm
                 momentos = Biblioteca(this@JogoActivity).momentos(jogo)
                 if (jogo.sram.exists()) jogo.sram.readBytes() else null
@@ -221,8 +222,8 @@ class JogoActivity : ComponentActivity() {
                 systemDirectory = filesDir.absolutePath,
                 savesDirectory = nucleo.absolutePath,
                 variables = arrayOf(
-                    // Sem OpenGL ES 3.2, o próprio core volta para software, na resolução original
-                    Variable("melonds_render_mode", "opengl"),
+                    // O core também sabe voltar para software sozinho, mas aí a biblioteca já espera a imagem na GPU
+                    Variable("melonds_render_mode", if (temHd) "opengl" else "software"),
                     resolucao(),
                     Variable("melonds_touch_mode", "touch"),
                     Variable("melonds_number_of_screen_layouts", "1"),
@@ -449,9 +450,21 @@ class JogoActivity : ComponentActivity() {
         )
     }
 
+    /** Velocidade a que o jogo volta quando o dedo solta o botão de acelerar. */
+    private var antesDeSegurar: Int? = null
+
     /** Botões especiais das skins. [apertou] é falso quando o dedo solta. */
     fun acionar(acao: AcaoSkin, apertou: Boolean) {
-        if (acao == AcaoSkin.ACELERAR) return mudarVelocidade(if (apertou) VELOCIDADE_RAPIDA else 1)
+        if (acao == AcaoSkin.ACELERAR) {
+            if (apertou && antesDeSegurar == null) {
+                antesDeSegurar = velocidade
+                mudarVelocidade(maxOf(velocidade, VELOCIDADE_RAPIDA))
+            } else if (!apertou) {
+                antesDeSegurar?.let(::mudarVelocidade)
+                antesDeSegurar = null
+            }
+            return
+        }
         if (!apertou) return
         when (acao) {
             AcaoSkin.MENU -> pausar()
@@ -522,7 +535,14 @@ class JogoActivity : ComponentActivity() {
         guardarAjuste(ArquivoAjustes.VIBRACAO, vibrar)
     }
 
+    /** O renderizador em alta resolução precisa de OpenGL ES 3.2. */
+    private val temHd by lazy { getSystemService(ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion >= 0x30002 }
+
     fun alternarHd() {
+        if (!temHd) {
+            aviso = "Este aparelho não tem o recurso gráfico que o HD exige."
+            return
+        }
         hd = !hd
         operar("Não consegui trocar a resolução.") { sessao.updateVariables(resolucao()) }
         guardarAjuste(ArquivoAjustes.HD, hd)

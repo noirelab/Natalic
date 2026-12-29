@@ -105,6 +105,7 @@ class Skin private constructor(val nome: String, private val versoes: Map<String
     companion object {
         private val JOGOS_DS = setOf("public.aoshuang.game.ds", "com.rileytestut.delta.game.ds")
         private const val MAIS_ITENS = 200
+        private const val MAIOR_MEDIDA = 100_000f
 
         fun ler(json: String): Skin = try {
             val info = JSONObject(json)
@@ -127,12 +128,15 @@ class Skin private constructor(val nome: String, private val versoes: Map<String
             Skin(info.getString("name").trim().ifEmpty { "Sem nome" }.take(80), versoes)
         } catch (erro: JSONException) {
             throw SkinInvalida("O arquivo de configuração do tema está incompleto ou corrompido.").apply { initCause(erro) }
+        } catch (erro: StackOverflowError) {
+            // O leitor de JSON é recursivo: milhares de níveis só aparecem em arquivo feito para derrubar o app
+            throw SkinInvalida("O arquivo de configuração do tema está corrompido.").apply { initCause(erro) }
         }
 
         private fun versao(dados: JSONObject, deitado: Boolean): VersaoSkin {
             val medida = dados.getJSONObject("mappingSize")
             val tamanho = Size(medida.numero("width"), medida.numero("height"))
-            if (tamanho.width <= 0 || tamanho.height <= 0) throw SkinInvalida("O tema informa um tamanho de tela inválido.")
+            if (tamanho.width < 1 || tamanho.height < 1) throw SkinInvalida("O tema informa um tamanho de tela inválido.")
             val folgaGeral = dados.optJSONObject("extendedEdges")
             val itens = dados.optJSONArray("items").objetos().also {
                 if (it.size > MAIS_ITENS) throw SkinInvalida("Este tema tem botões demais.")
@@ -206,7 +210,7 @@ class Skin private constructor(val nome: String, private val versoes: Map<String
         private fun JSONArray?.objetos(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull(::optJSONObject)
         private fun JSONObject.texto(chave: String): String? = (opt(chave) as? String)?.ifEmpty { null }
         private fun JSONObject.numero(chave: String): Float =
-            getDouble(chave).toFloat().takeIf { it.isFinite() } ?: throw JSONException("$chave não é um número válido")
+            getDouble(chave).toFloat().takeIf { it in -MAIOR_MEDIDA..MAIOR_MEDIDA } ?: throw JSONException("$chave não é um número válido")
 
         private fun JSONObject.area(): Rect = Rect(Offset(numero("x"), numero("y")), Size(numero("width"), numero("height")))
         private fun Rect.relativa(total: Size) = Rect(left / total.width, top / total.height, right / total.width, bottom / total.height)
@@ -338,6 +342,9 @@ class ArquivosSkin(private val raiz: File) {
         } catch (erro: SecurityException) {
             android.util.Log.w("Natalic", "PDF $nome da skin $id tem senha", erro)
             null
+        } catch (erro: IllegalStateException) {
+            android.util.Log.w("Natalic", "PDF $nome da skin $id está corrompido", erro)
+            null
         }
     }
 
@@ -379,7 +386,11 @@ class ArquivosSkin(private val raiz: File) {
         val opcoes = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(dados, 0, dados.size, opcoes)
         var reducao = 1
-        while (opcoes.outWidth / (reducao * 2) >= largura && opcoes.outHeight / (reducao * 2) >= altura) reducao *= 2
+        // A segunda condição segura imagens muito compridas, que caberiam no zip mas não na memória
+        while (
+            (opcoes.outWidth / (reducao * 2) >= largura && opcoes.outHeight / (reducao * 2) >= altura) ||
+            opcoes.outWidth.toLong() * opcoes.outHeight / reducao / reducao > MAIS_PIXELS
+        ) reducao *= 2
         opcoes.inSampleSize = reducao
         opcoes.inJustDecodeBounds = false
         return BitmapFactory.decodeByteArray(dados, 0, dados.size, opcoes)
@@ -417,5 +428,6 @@ class ArquivosSkin(private val raiz: File) {
         const val MAIOR_SKIN = 100L * 1024 * 1024
         const val MAIOR_INFO = 2 * 1024 * 1024
         const val MAIOR_IMAGEM = 40 * 1024 * 1024
+        const val MAIS_PIXELS = 16L * 1024 * 1024
     }
 }
