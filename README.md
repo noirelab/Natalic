@@ -28,7 +28,7 @@ O app não traz jogos. Adicione seus arquivos `.nds` pelo botão de mais.
 
 SHA-256 dos cores em `app/src/main/jniLibs`:
 
-- arm64-v8a: `88f159dffd870e99a77e84fc5479728af6ce52095453e8bb5deaa95223429be8`
+- arm64-v8a: `0fbdfa88bd622ac1f9e81b68ecc0f35aa04d40295934acfbb45a887ed56bee16`
 - x86_64: `bcac4ee630ff57a271987c4f20ee6d2b565813e58a69d140c28dd7487e6cf97a`
 
 Antes de distribuir o app, o binário x86_64 deve sair do pacote ou ser trocado por um build próprio,

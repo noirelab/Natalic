@@ -37,7 +37,7 @@ index b823658..4b69739 100644
          PrerenderSprites();
  
 diff --git a/src/GPU3D_OpenGL.cpp b/src/GPU3D_OpenGL.cpp
-index 7bd208b..9e3f6b6 100644
+index 7bd208b..a27c37b 100644
 --- a/src/GPU3D_OpenGL.cpp
 +++ b/src/GPU3D_OpenGL.cpp
 @@ -255,7 +255,7 @@ bool GLRenderer3D::Init()
@@ -49,7 +49,17 @@ index 7bd208b..9e3f6b6 100644
  
      glGenBuffers(1, &IndexBufferID);
      glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, IndexBufferID);
-@@ -1382,9 +1382,7 @@ void GLRenderer3D::RenderFrame()
+@@ -719,7 +719,8 @@ void GLRenderer3D::BuildPolygons(GLRenderer3D::RendererPolygon* polygons, int np
+                           ((u32)cB << 16) |
+                           (alpha << 24);
+ 
+-                *vptr++ = (u16)cS | ((u16)cT << 16);
++                // casting a negative float straight to unsigned is undefined, and ARM turns it into 0
++                *vptr++ = (u16)(s16)cS | ((u16)(s16)cT << 16);
+ 
+                 *vptr++ = vtxattr | (zshift << 16);
+                 *vptr++ = curtexlayer;
+@@ -1382,9 +1383,7 @@ void GLRenderer3D::RenderFrame()
      ShaderConfig.uFogShift = GPU3D.RenderFogShift;
  
      glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);

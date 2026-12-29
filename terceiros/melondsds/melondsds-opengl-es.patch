@@ -100,6 +100,27 @@ index 8abec16..ba80310 100644
  
  RETRO_BEGIN_DECLS
  void glDrawBuffer(GLenum buf);
+diff --git a/src/libretro/core/core.cpp b/src/libretro/core/core.cpp
+index df32f07..6093b0b 100644
+--- a/src/libretro/core/core.cpp
++++ b/src/libretro/core/core.cpp
+@@ -1042,6 +1042,16 @@ bool MelonDsDs::CoreState::Serialize(std::span<std::byte> data) const noexcept {
+ 
+ bool MelonDsDs::CoreState::Unserialize(std::span<const std::byte> data) noexcept {
+     ZoneScopedN(TracyFunction);
++    if (_deferredInitializationPending && _renderState.Ready()) {
++        // With OpenGL the console only starts on the first frame, and starting it resets it.
++        // Start it now, or that reset would wipe out the state we're about to load.
++        if (_renderState.SoftwareFallbackRequested())
++            FallBackToSoftwareRenderer();
++
++        if (!RunDeferredInitialization())
++            return false;
++    }
++
+     if (_messageScreen)
+         return false;
+ 
 diff --git a/src/libretro/format.cpp b/src/libretro/format.cpp
 index 78ab324..3c01cba 100644
 --- a/src/libretro/format.cpp
