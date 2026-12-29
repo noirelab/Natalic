@@ -103,6 +103,18 @@ class EstadoLauncher(app: Application) : AndroidViewModel(app) {
         biblioteca.trocarCapa(getApplication<Application>(), jogo, uri)
     }
 
+    fun renomear(id: String, nome: String) {
+        viewModelScope.launch {
+            tentar("Não consegui renomear o jogo. Tente de novo.") {
+                withContext(fila) {
+                    val jogo = biblioteca.abrir(id) ?: throw FalhaImportacao("Este jogo não está mais na biblioteca.")
+                    jogo.renomear(nome)
+                }
+            }
+            ler()
+        }
+    }
+
     fun excluir(jogo: Jogo) = trabalhar("Excluindo jogo", "Não consegui excluir o jogo. Tente de novo.") {
         biblioteca.excluir(jogo)
     }

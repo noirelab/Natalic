@@ -83,7 +83,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -99,6 +102,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private const val MAIOR_NOME = 100
 
 private const val INICIO = 0
 private const val BIBLIOTECA = 1
@@ -121,6 +126,7 @@ fun Launcher(estado: EstadoLauncher, aoJogar: (Jogo) -> Unit) {
     var selecionado by rememberSaveable { mutableStateOf<String?>(null) }
     var opcoesDe by rememberSaveable { mutableStateOf<String?>(null) }
     var excluirDe by rememberSaveable { mutableStateOf<String?>(null) }
+    var renomearDe by rememberSaveable { mutableStateOf<String?>(null) }
     var capaDe by rememberSaveable { mutableStateOf<String?>(null) }
     /** Jogo cuja skin está sendo escolhida, vazio para a padrão, ou nulo fora dessa tela. */
     var skinsDe by rememberSaveable { mutableStateOf<String?>(null) }
@@ -207,6 +213,7 @@ fun Launcher(estado: EstadoLauncher, aoJogar: (Jogo) -> Unit) {
     val erro = estado.erro
     val opcoes = jogos?.find { it.id == opcoesDe }
     val excluir = jogos?.find { it.id == excluirDe }
+    val renomear = jogos?.find { it.id == renomearDe }
     when {
         ocupado != null -> Janela({}) { Dialogo(ocupado, "Isso pode levar alguns instantes.", {}) {} }
         erro != null -> Janela({ estado.erro = null }) {
@@ -227,6 +234,12 @@ fun Launcher(estado: EstadoLauncher, aoJogar: (Jogo) -> Unit) {
                 }
             }
         }
+        renomear != null -> Janela({ renomearDe = null }) {
+            Renomear(renomear.titulo, { renomearDe = null }) {
+                renomearDe = null
+                estado.renomear(renomear.id, it)
+            }
+        }
         opcoes != null -> Janela({ opcoesDe = null }) {
             Dialogo(opcoes.titulo, null, { opcoesDe = null }) {
                 Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
@@ -239,12 +252,47 @@ fun Launcher(estado: EstadoLauncher, aoJogar: (Jogo) -> Unit) {
                         opcoesDe = null
                         estado.escolher { seletorDeCapa.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
                     }
+                    BotaoSecundario("Renomear", Modifier.fillMaxWidth(), R.drawable.ic_pencil) {
+                        renomearDe = opcoes.id
+                        opcoesDe = null
+                    }
                     BotaoSecundario("Excluir jogo", Modifier.fillMaxWidth(), R.drawable.ic_trash_2) {
                         excluirDe = opcoes.id
                         opcoesDe = null
                     }
                     BotaoSecundario("Cancelar", Modifier.fillMaxWidth()) { opcoesDe = null }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Renomear(atual: String, aoFechar: () -> Unit, aoSalvar: (String) -> Unit) {
+    var nome by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(atual, TextRange(atual.length))) }
+    val forma = RoundedCornerShape(16.dp)
+    Dialogo("Renomear jogo", null, aoFechar) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(24.dp)) {
+            BasicTextField(
+                nome, { if (it.text.length <= MAIOR_NOME) nome = it },
+                Modifier.fillMaxWidth().focoInicial().semantics { contentDescription = "Nome do jogo" },
+                textStyle = Tipo.corpo.copy(color = Cor.texto),
+                singleLine = true,
+                cursorBrush = SolidColor(Cor.destaque),
+                keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { aoSalvar(nome.text) }),
+            ) { campo ->
+                Box(
+                    Modifier.heightIn(min = 52.dp).background(Cor.relevo, forma).border(2.dp, Cor.destaque, forma).padding(horizontal = 16.dp),
+                    Alignment.CenterStart,
+                ) {
+                    if (nome.text.isEmpty()) Texto("Nome original", Tipo.corpo, cor = Cor.secundario)
+                    campo()
+                }
+            }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                BotaoSecundario("Cancelar", Modifier.weight(1f), aoTocar = aoFechar)
+                BotaoPrincipal("Salvar", null, Modifier.weight(1f)) { aoSalvar(nome.text) }
             }
         }
     }

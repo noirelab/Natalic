@@ -33,6 +33,14 @@ class Jogo(val pasta: File) {
     val dadosGravados: Boolean get() = !dados.isEmpty
     val id: String get() = pasta.name
     val titulo: String get() = dados.getProperty("titulo") ?: "Sem nome"
+
+    /** Vazio volta ao nome que o jogo tinha ao ser adicionado. */
+    fun renomear(nome: String) {
+        if (dados.getProperty("tituloOriginal") == null) dados.setProperty("tituloOriginal", titulo)
+        dados.setProperty("titulo", nome.trim().ifEmpty { dados.getProperty("tituloOriginal") })
+        dados.gravarEm(File(pasta, "dados.properties"))
+    }
+
     val adicionadoEm: Long get() = dados.getProperty("adicionadoEm")?.toLongOrNull() ?: 0
     val jogadoEm: Long? get() = estado.lastModified().takeIf { it > 0 }
 

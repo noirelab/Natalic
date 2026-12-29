@@ -100,6 +100,21 @@ class NucleoTest {
     }
 
     @Test
+    fun `renomear sobrevive a nova importacao e vazio volta ao original`() {
+        val biblioteca = Biblioteca(File(pasta, "jogos"))
+        val id = sha(demo)
+        File(pasta, "jogos/$id").mkdirs()
+        File(pasta, "jogos/$id/jogo.nds").writeBytes(demo)
+        File(pasta, "jogos/$id/dados.properties").writeText("titulo=Demo\nadicionadoEm=7")
+        biblioteca.abrir(id)!!.renomear("  Pokémon: Ação = 1 ")
+        assertEquals("Pokémon: Ação = 1", biblioteca.importar(demo.inputStream(), "demo.nds").titulo)
+        biblioteca.abrir(id)!!.renomear("Outro")
+        biblioteca.abrir(id)!!.renomear("  ")
+        assertEquals("Demo", biblioteca.abrir(id)!!.titulo)
+        assertEquals(7, biblioteca.abrir(id)!!.adicionadoEm)
+    }
+
+    @Test
     fun `restos de importacao interrompida sao apagados`() {
         val biblioteca = Biblioteca(File(pasta, "jogos"))
         File(pasta, "jogos/.importando-1").mkdirs()
