@@ -2,18 +2,26 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
-        android:allowBackup="false"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/regras_backup"
+        android:fullBackupContent="@xml/regras_backup_antigo"
+        android:icon="@mipmap/ic_launcher"
         android:label="Natalic"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Tema.Natalic">
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
-            android:exported="true"
-            android:launchMode="singleTask">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Processo separado: uma falha do core não derruba a biblioteca -->
+        <activity
+            android:name=".JogoActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:process=":jogo" />
     </application>
 </manifest>

@@ -1,144 +1,182 @@
 package io.github.noirelab.natalic
 
-import android.annotation.SuppressLint
+import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
-import android.view.Gravity
-import android.view.MotionEvent
-import android.view.SurfaceView
-import android.widget.Button
-import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.activity.ComponentActivity
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.lifecycleScope
-import com.swordfish.libretrodroid.Variable
-import com.swordfish.libretrodroid.session.LibretroDroidSession
-import com.swordfish.libretrodroid.session.SessionConfig
-import com.swordfish.libretrodroid.session.SessionState
-import java.io.File
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Prova técnica: abre um jogo de DS com vídeo, áudio, toque e troca de layout. Sem interface final. */
+private const val VIBRAR = "vibrar"
+
 class MainActivity : ComponentActivity() {
-
-    private val sessao = LibretroDroidSession
-    private var layoutAtual = 0
+    private val estado by viewModels<EstadoLauncher>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val barras = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(barras, barras)
         super.onCreate(savedInstanceState)
+        setContent { Launcher(estado, ::jogar) }
+    }
 
-        val jogo = localizarJogo()
-        if (jogo == null) {
-            setContentView(TextView(this).apply { text = "Copie um .nds para ${getExternalFilesDir(null)}" })
-            return
+    // O jogo roda em outro processo e muda a data, a tela e os saves enquanto o launcher está parado
+    override fun onResume() {
+        super.onResume()
+        estado.recarregar()
+    }
+
+    private fun jogar(jogo: Jogo) {
+        // SINGLE_TOP: dois toques rápidos não abrem o jogo duas vezes
+        startActivity(JogoActivity.abrir(this, jogo, estado.vibrar).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }
+}
+
+/** Sobrevive à rotação, então uma importação em andamento também sobrevive. */
+class EstadoLauncher(app: Application) : AndroidViewModel(app) {
+    private val biblioteca = Biblioteca(app)
+    private val arquivosSkin = ArquivosSkin(app)
+    private val ajustes = app.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
+
+    // Uma operação por vez: uma listagem antiga nunca chega depois de uma mais nova
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val fila = Dispatchers.IO.limitedParallelism(1)
+
+    /** Nulo até a primeira leitura terminar. */
+    var jogos by mutableStateOf<List<Jogo>?>(null)
+        private set
+
+    /** Descrição do trabalho em andamento, ou nulo. */
+    var ocupado by mutableStateOf<String?>(null)
+        private set
+    var erro by mutableStateOf<String?>(null)
+
+    private var vibrarAtual by mutableStateOf(ajustes.getBoolean(VIBRAR, true))
+    var vibrar: Boolean
+        get() = vibrarAtual
+        set(valor) {
+            vibrarAtual = valor
+            ajustes.edit { putBoolean(VIBRAR, valor) }
         }
 
-        val superficie = criarSuperficie()
-        val aviso = TextView(this)
-        val botaoLayout = Button(this).apply {
-            text = LAYOUTS[layoutAtual]
-            setOnClickListener {
-                layoutAtual = (layoutAtual + 1) % LAYOUTS.size
-                text = LAYOUTS[layoutAtual]
-                lifecycleScope.launch {
-                    sessao.updateVariables(Variable("melonds_screen_layout1", LAYOUTS[layoutAtual]))
+    init {
+        // Vem antes de qualquer importação porque a fila atende uma operação por vez
+        viewModelScope.launch {
+            withContext(fila) { biblioteca.limparRestos() }
+            prepararSkins()
+        }
+    }
+
+    fun recarregar() {
+        viewModelScope.launch { ler() }
+    }
+
+    fun importar(uri: Uri) = trabalhar("Adicionando jogo", "Não consegui adicionar este jogo. Tente escolher o arquivo de novo.") {
+        biblioteca.importar(getApplication<Application>(), uri)
+    }
+
+    fun trocarCapa(id: String, uri: Uri) = trabalhar("Trocando capa", "Não consegui usar esta imagem. Escolha outra.") {
+        val jogo = biblioteca.abrir(id) ?: throw FalhaImportacao("Este jogo não está mais na biblioteca.")
+        biblioteca.trocarCapa(getApplication<Application>(), jogo, uri)
+    }
+
+    fun excluir(jogo: Jogo) = trabalhar("Excluindo jogo", "Não consegui excluir o jogo. Tente de novo.") {
+        biblioteca.excluir(jogo)
+    }
+
+    var skins by mutableStateOf(emptyList<Pair<String, Skin>>())
+        private set
+
+    /** A chave diz se é deitado. Sem valor, vale o visual do Natalic (na padrão) ou a padrão (no jogo). */
+    var skinPadrao by mutableStateOf(emptyMap<Boolean, String>())
+        private set
+    var skinsDoJogo by mutableStateOf(emptyMap<Boolean, String>())
+        private set
+
+    private suspend fun prepararSkins() = tentar("Não consegui preparar as skins.") {
+        withContext(fila) { arquivosSkin.instalarEmbutidas(getApplication<Application>()) }
+        skins = withContext(fila) { arquivosSkin.listar() }
+        skinPadrao = withContext(fila) { arquivosSkin.escolhas(null) }
+    }
+
+    fun abrirSkinsDo(jogo: Jogo) {
+        skinsDoJogo = emptyMap()
+        viewModelScope.launch {
+            tentar("Não consegui ler a skin deste jogo.") { skinsDoJogo = withContext(fila) { arquivosSkin.escolhas(jogo) } }
+        }
+    }
+
+    fun escolherSkin(jogo: Jogo?, deitado: Boolean, id: String?) {
+        viewModelScope.launch {
+            tentar("Não consegui guardar a escolha da skin.") {
+                val novas = withContext(fila) {
+                    arquivosSkin.escolher(jogo, deitado, id)
+                    arquivosSkin.escolhas(jogo)
                 }
-            }
-        }
-        setContentView(
-            FrameLayout(this).apply {
-                fitsSystemWindows = true
-                addView(superficie)
-                addView(aviso)
-                addView(botaoLayout, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END))
-            }
-        )
-
-        sessao.create(
-            SessionConfig(
-                coreFilePath = "libmelondsds.so",
-                game = SessionConfig.GameSource.Path(jogo.absolutePath),
-                systemDirectory = filesDir.absolutePath,
-                savesDirectory = filesDir.absolutePath,
-                variables = arrayOf(
-                    // O core pede OpenGL de desktop e o LibretroDroid só oferece OpenGL ES
-                    Variable("melonds_render_mode", "software"),
-                    Variable("melonds_touch_mode", "touch"),
-                    Variable("melonds_number_of_screen_layouts", "1"),
-                    Variable("melonds_screen_layout1", LAYOUTS[layoutAtual]),
-                ),
-                glesVersion = SessionConfig.GlesVersion.GLES_3,
-                refreshRate = ContextCompat.getDisplayOrDefault(this).refreshRate,
-            )
-        )
-        sessao.attach(superficie)
-
-        lifecycleScope.launch {
-            sessao.state.collect { estado ->
-                Log.i(TAG, "sessão: $estado")
-                if (estado is SessionState.Failed) {
-                    Log.e(TAG, "falha ao abrir ${jogo.name}", estado.error)
-                    aviso.text = "Falha: ${estado.error}"
-                }
+                if (jogo == null) skinPadrao = novas else skinsDoJogo = novas
             }
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        sessao.start()
+    fun importarSkin(uri: Uri) = trabalhar("Adicionando skin", "Não consegui adicionar esta skin. Tente escolher o arquivo de novo.") {
+        arquivosSkin.importar(getApplication<Application>(), uri)
     }
 
-    override fun onStop() {
-        sessao.stop()
-        super.onStop()
-    }
+    fun excluirSkin(id: String) = trabalhar("Excluindo skin", "Não consegui excluir a skin. Tente de novo.") { arquivosSkin.excluir(id) }
 
-    override fun onDestroy() {
-        sessao.detach()
-        sessao.destroy()
-        super.onDestroy()
-    }
-
-    /** Usa o primeiro .nds copiado para a pasta do app; sem ele, o homebrew embutido no build de debug. */
-    private fun localizarJogo(): File? {
-        getExternalFilesDir(null)?.listFiles { f -> f.extension.equals("nds", ignoreCase = true) }
-            ?.minByOrNull { it.name }
-            ?.let { return it }
-
-        if (assets.list("")?.contains(DEMO) != true) return null
-        val destino = File(filesDir, DEMO)
-        if (!destino.exists()) {
-            val temporario = File(filesDir, "$DEMO.tmp")
-            assets.open(DEMO).use { origem -> temporario.outputStream().use { origem.copyTo(it) } }
-            check(temporario.renameTo(destino)) { "não foi possível gravar $destino" }
+    /** Abre um seletor do sistema, que pode não existir em alguns aparelhos. */
+    fun escolher(abrir: () -> Unit) {
+        try {
+            abrir()
+        } catch (e: ActivityNotFoundException) {
+            Log.w("Natalic", "seletor ausente", e)
+            erro = "Este aparelho não tem um seletor de arquivos."
         }
-        return destino
     }
 
-    // Superfície de jogo: o toque vai para o core, não há clique para acessibilidade
-    @SuppressLint("ClickableViewAccessibility")
-    private fun criarSuperficie() = SurfaceView(this).apply {
-        keepScreenOn = true
-        setOnTouchListener { view, evento ->
-            when (evento.actionMasked) {
-                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> sessao.sendTouchEvent(
-                    (2f * evento.x / view.width - 1f).coerceIn(-1f, 1f),
-                    (2f * evento.y / view.height - 1f).coerceIn(-1f, 1f),
-                )
-                // Fora da faixa de -1 a 1 significa dedo solto
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> sessao.sendTouchEvent(-10f, -10f)
+    private fun trabalhar(texto: String, falha: String, bloco: () -> Unit) {
+        if (ocupado != null) return
+        ocupado = texto
+        viewModelScope.launch {
+            tentar(falha) {
+                withContext(fila) { bloco() }
+                skins = withContext(fila) { arquivosSkin.listar() }
             }
-            true
+            ler()
+            ocupado = null
         }
     }
 
-    private companion object {
-        const val TAG = "Natalic"
-        const val DEMO = "motmot.nds"
+    private suspend fun ler() {
+        tentar("Não consegui ler a biblioteca.") { jogos = withContext(fila) { biblioteca.listar() } }
+        if (jogos == null) jogos = emptyList()
+    }
 
-        // Valores de melonds_screen_layout1 aceitos pelo core
-        val LAYOUTS = listOf("top-bottom", "left-right", "hybrid-bottom", "largescreen-bottom", "bottom", "top")
+    private suspend fun tentar(falha: String, bloco: suspend () -> Unit) {
+        try {
+            bloco()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Natalic", falha, e)
+            erro = if (e is FalhaImportacao || e is SkinInvalida) e.message else falha
+        }
     }
 }

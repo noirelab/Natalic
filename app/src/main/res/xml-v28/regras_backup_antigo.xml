@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9 a 11: só na troca direta entre celulares, nunca na nuvem. -->
+<full-backup-content>
+    <include domain="file" path="jogos" requireFlags="deviceToDeviceTransfer" />
+    <include domain="file" path="skins" requireFlags="deviceToDeviceTransfer" />
+</full-backup-content>

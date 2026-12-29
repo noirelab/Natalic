@@ -1,0 +1,425 @@
+diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/main/cpp/libretrodroid.cpp
+index 83c2098..234e6d3 100644
+--- a/libretrodroid/src/main/cpp/libretrodroid.cpp
++++ b/libretrodroid/src/main/cpp/libretrodroid.cpp
+@@ -206,6 +206,7 @@ void LibretroDroid::onContextCreated() {
+     );
+ 
+     video = std::unique_ptr<Video>(newVideo);
++    video->updateScreens(screens);
+ 
+     SharedContext::Scope context(sharedContext.get(), SharedContext::Target::Core);
+     if (Environment::getInstance().getHwContextReset() != nullptr) {
+@@ -314,13 +315,14 @@ void LibretroDroid::loadGameFromPath(const std::string& gamePath) {
+     game_info.path = Utils::cloneToCString(gamePath);
+     game_info.meta = nullptr;
+ 
++    std::optional<Utils::MappedFile> file;
+     if (system_info.need_fullpath) {
+         game_info.data = nullptr;
+         game_info.size = 0;
+     } else {
+-        struct Utils::ReadResult file = Utils::readFileAsBytes(gamePath);
+-        game_info.data = file.data;
+-        game_info.size = file.size;
++        file.emplace(gamePath);
++        game_info.data = file->data;
++        game_info.size = file->size;
+     }
+ 
+     bool result = core->retro_load_game(&game_info);
+@@ -384,13 +386,14 @@ void LibretroDroid::loadGameFromVirtualFiles(std::vector<VFSFile> virtualFiles)
+         VFS::getInstance().initialize(std::move(virtualFiles));
+     }
+ 
++    std::optional<Utils::MappedFile> file;
+     if (loadUsingVFS) {
+         game_info.data = nullptr;
+         game_info.size = 0;
+     } else {
+-        struct Utils::ReadResult file = Utils::readFileAsBytes(firstFileFD);
+-        game_info.data = file.data;
+-        game_info.size = file.size;
++        file.emplace(firstFileFD);
++        game_info.data = file->data;
++        game_info.size = file->size;
+     }
+ 
+     bool result = core->retro_load_game(&game_info);
+@@ -655,6 +658,14 @@ void LibretroDroid::setViewport(Rect viewportRect) {
+     }
+ }
+ 
++void LibretroDroid::setScreens(std::vector<std::pair<Rect, Rect>> screens) {
++    this->screens = std::move(screens);
++
++    if (video) {
++        video->updateScreens(this->screens);
++    }
++}
++
+ void LibretroDroid::setViewportAlignment(unsigned int viewportAlignment) {
+     this-> viewportAlignment = viewportAlignment;
+ 
+diff --git a/libretrodroid/src/main/cpp/libretrodroid.h b/libretrodroid/src/main/cpp/libretrodroid.h
+index 1eccad2..b89c58e 100644
+--- a/libretrodroid/src/main/cpp/libretrodroid.h
++++ b/libretrodroid/src/main/cpp/libretrodroid.h
+@@ -112,6 +112,7 @@ public:
+     float getAspectRatio();
+ 
+     void setViewport(Rect viewportRect);
++    void setScreens(std::vector<std::pair<Rect, Rect>> screens);
+     void setViewportAlignment(unsigned int viewportAlignment);
+ 
+     void setShaderConfig(ShaderManager::Config shaderConfig);
+@@ -163,6 +164,7 @@ private:
+     };
+ 
+     Rect viewportRect = Rect(0.0F, 0.0F, 1.0F, 1.0F);
++    std::vector<std::pair<Rect, Rect>> screens;
+     unsigned int viewportAlignment = V_ALIGN_CENTER;
+     float screenRefreshRate = 60.0;
+     int openglESVersion = 2;
+diff --git a/libretrodroid/src/main/cpp/libretrodroidjni.cpp b/libretrodroid/src/main/cpp/libretrodroidjni.cpp
+index a57de3e..249f846 100644
+--- a/libretrodroid/src/main/cpp/libretrodroidjni.cpp
++++ b/libretrodroid/src/main/cpp/libretrodroidjni.cpp
+@@ -584,6 +584,24 @@ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setViewpor
+     LibretroDroid::getInstance().setViewport(Rect(x, y, width, height));
+ }
+ 
++JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setScreens(
++    JNIEnv* env,
++    jclass obj,
++    jfloatArray rects
++) {
++    std::vector<float> values(env->GetArrayLength(rects));
++    env->GetFloatArrayRegion(rects, 0, static_cast<jsize>(values.size()), values.data());
++
++    std::vector<std::pair<Rect, Rect>> screens;
++    for (size_t i = 0; i + 8 <= values.size(); i += 8) {
++        screens.emplace_back(
++            Rect(values[i], values[i + 1], values[i + 2], values[i + 3]),
++            Rect(values[i + 4], values[i + 5], values[i + 6], values[i + 7])
++        );
++    }
++    LibretroDroid::getInstance().setScreens(std::move(screens));
++}
++
+ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setViewportAlignment(
+         JNIEnv* env,
+         jclass obj,
+diff --git a/libretrodroid/src/main/cpp/utils/utils.cpp b/libretrodroid/src/main/cpp/utils/utils.cpp
+index 16be515..46c0643 100644
+--- a/libretrodroid/src/main/cpp/utils/utils.cpp
++++ b/libretrodroid/src/main/cpp/utils/utils.cpp
+@@ -22,28 +22,32 @@
+ #include "utils.h"
+ #include "../log.h"
+ 
+-namespace libretrodroid {
++#include <fcntl.h>
++#include <stdexcept>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
+ 
+-Utils::ReadResult Utils::readFileAsBytes(const std::string &filePath) {
+-    std::ifstream fileStream(filePath);
+-    fileStream.seekg(0, std::ios::end);
+-    size_t size = fileStream.tellg();
+-    char* bytes = new char[size];
+-    fileStream.seekg(0, std::ios::beg);
+-    fileStream.read(bytes, size);
+-    fileStream.close();
++namespace libretrodroid {
+ 
+-    return ReadResult { size, bytes };
++Utils::MappedFile::MappedFile(int fileDescriptor) {
++    struct stat info {};
++    if (fileDescriptor >= 0 && fstat(fileDescriptor, &info) == 0 && info.st_size > 0) {
++        void* address = mmap(nullptr, info.st_size, PROT_READ, MAP_PRIVATE, fileDescriptor, 0);
++        if (address != MAP_FAILED) {
++            data = address;
++            size = info.st_size;
++        }
++    }
++    if (fileDescriptor >= 0) close(fileDescriptor);
++    if (data == nullptr) throw std::runtime_error("Cannot read game file");
+ }
+ 
+-Utils::ReadResult Utils::readFileAsBytes(const int fileDescriptor) {
+-    FILE* file = fdopen(fileDescriptor, "r");
+-    size_t size = getFileSize(file);
++Utils::MappedFile::MappedFile(const std::string& filePath)
++    : MappedFile(open(filePath.c_str(), O_RDONLY | O_CLOEXEC)) {}
+ 
+-    char* bytes = new char[size];
+-    fread(bytes, sizeof(char), size, file);
+-    close(fileDescriptor);
+-    return ReadResult { size, bytes };
++Utils::MappedFile::~MappedFile() {
++    if (data != nullptr) munmap(data, size);
+ }
+ 
+ size_t Utils::getFileSize(FILE* file) {
+diff --git a/libretrodroid/src/main/cpp/utils/utils.h b/libretrodroid/src/main/cpp/utils/utils.h
+index b8f5240..804ebe0 100644
+--- a/libretrodroid/src/main/cpp/utils/utils.h
++++ b/libretrodroid/src/main/cpp/utils/utils.h
+@@ -22,14 +22,20 @@ namespace libretrodroid {
+ 
+ class Utils {
+ public:
+-    struct ReadResult {
+-        size_t size;
+-        char* data;
++    // Read-only view of a file, so large games are not copied to memory. The data
++    // only needs to outlive retro_load_game.
++    class MappedFile {
++    public:
++        explicit MappedFile(const std::string& filePath);
++        explicit MappedFile(int fileDescriptor);
++        ~MappedFile();
++        MappedFile(const MappedFile&) = delete;
++        MappedFile& operator=(const MappedFile&) = delete;
++
++        void* data = nullptr;
++        size_t size = 0;
+     };
+ 
+-    static ReadResult readFileAsBytes(const std::string &filePath);
+-    static ReadResult readFileAsBytes(const int fileDescriptor);
+-
+     static const char* cloneToCString(const std::string &input);
+ 
+     static size_t getFileSize(FILE* file);
+diff --git a/libretrodroid/src/main/cpp/video.cpp b/libretrodroid/src/main/cpp/video.cpp
+index 025e9d2..a45a1f6 100644
+--- a/libretrodroid/src/main/cpp/video.cpp
++++ b/libretrodroid/src/main/cpp/video.cpp
+@@ -149,7 +149,7 @@ void Video::renderFrame(GLuint targetFramebuffer, bool showBackground) {
+     glClearColor(0.0F, 0.0F, 0.0F, 1.0F);
+     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+ 
+-    if (showBackground) {
++    if (showBackground && !videoLayout.hasScreens()) {
+         immersiveMode.renderBackground(
+             videoLayout.getScreenWidth(),
+             videoLayout.getScreenHeight(),
+@@ -177,12 +177,12 @@ void Video::renderFrame(GLuint targetFramebuffer, bool showBackground) {
+ 
+         glUseProgram(shader.gProgram);
+ 
+-        auto vertices = isLastPass ? videoLayout.getForegroundVertices() : videoLayout.getFramebufferVertices();
+-        glVertexAttribPointer(shader.gvPositionHandle, 2, GL_FLOAT, GL_FALSE, 0, vertices.data());
++        auto quads = isLastPass
++            ? videoLayout.getForegroundQuads()
++            : std::vector<VideoLayout::Quad> {
++                { videoLayout.getFramebufferVertices(), videoLayout.getTextureCoordinates() }
++            };
+         glEnableVertexAttribArray(shader.gvPositionHandle);
+-
+-        auto coordinates = videoLayout.getTextureCoordinates();
+-        glVertexAttribPointer(shader.gvCoordinateHandle, 2, GL_FLOAT, GL_FALSE, 0, coordinates.data());
+         glEnableVertexAttribArray(shader.gvCoordinateHandle);
+ 
+         glActiveTexture(GL_TEXTURE0);
+@@ -199,7 +199,11 @@ void Video::renderFrame(GLuint targetFramebuffer, bool showBackground) {
+ 
+         glUniform1f(shader.gScreenDensityHandle, getScreenDensity());
+ 
+-        glDrawArrays(GL_TRIANGLES, 0, 6);
++        for (const auto& quad : quads) {
++            glVertexAttribPointer(shader.gvPositionHandle, 2, GL_FLOAT, GL_FALSE, 0, quad.vertices.data());
++            glVertexAttribPointer(shader.gvCoordinateHandle, 2, GL_FLOAT, GL_FALSE, 0, quad.coordinates.data());
++            glDrawArrays(GL_TRIANGLES, 0, 6);
++        }
+ 
+         glDisableVertexAttribArray(shader.gvPositionHandle);
+         glDisableVertexAttribArray(shader.gvCoordinateHandle);
+@@ -218,6 +222,7 @@ void Video::renderFrame(GLuint targetFramebuffer, bool showBackground) {
+ void Video::renderScreenshot(GLuint framebuffer, unsigned width, unsigned height) {
+     auto previousLayout = videoLayout;
+     videoLayout.updateViewportSize(Rect(0, 0, 1, 1));
++    videoLayout.updateScreens({});
+     videoLayout.updateScreenSize(width, height);
+     renderFrame(framebuffer, false);
+     videoLayout = previousLayout;
+@@ -249,6 +254,10 @@ void Video::updateViewportSize(Rect viewportRect) {
+     videoLayout.updateViewportSize(viewportRect);
+ }
+ 
++void Video::updateScreens(std::vector<std::pair<Rect, Rect>> screens) {
++    videoLayout.updateScreens(std::move(screens));
++}
++
+ void Video::updateViewportAlignment(unsigned int viewportAlignment) {
+     videoLayout.updateViewportAlignment(viewportAlignment);
+ }
+diff --git a/libretrodroid/src/main/cpp/video.h b/libretrodroid/src/main/cpp/video.h
+index 8c522f9..24dd749 100644
+--- a/libretrodroid/src/main/cpp/video.h
++++ b/libretrodroid/src/main/cpp/video.h
+@@ -72,6 +72,7 @@ public:
+     void updateAspectRatio(float aspectRatio);
+     void updateScreenSize(unsigned screenWidth, unsigned screenHeight);
+     void updateViewportSize(Rect viewportRect);
++    void updateScreens(std::vector<std::pair<Rect, Rect>> screens);
+     void updateViewportAlignment(unsigned int viewportAlignment);
+     void updateRendererSize(unsigned width, unsigned height);
+     void updateRotation(float rotation);
+diff --git a/libretrodroid/src/main/cpp/videolayout.cpp b/libretrodroid/src/main/cpp/videolayout.cpp
+index 8b89326..6fb2d4d 100644
+--- a/libretrodroid/src/main/cpp/videolayout.cpp
++++ b/libretrodroid/src/main/cpp/videolayout.cpp
+@@ -204,7 +204,53 @@ void VideoLayout::updateRotation(float rotation) {
+     updateBuffers();
+ }
+ 
++void VideoLayout::updateScreens(std::vector<std::pair<Rect, Rect>> screens) {
++    this->screens = std::move(screens);
++}
++
++std::vector<VideoLayout::Quad> VideoLayout::getForegroundQuads() {
++    if (screens.empty()) {
++        return { { foregroundVertices, textureCoordinates } };
++    }
++
++    std::vector<Quad> quads;
++    for (const auto& [source, destination] : screens) {
++        Quad quad {};
++        // textureCoordinates has the corners in the order the triangles need
++        for (size_t i = 0; i < textureCoordinates.size(); i += 2) {
++            float cornerX = textureCoordinates[i];
++            float cornerY = textureCoordinates[i + 1];
++            float textureY = source.getY() + cornerY * source.getHeight();
++
++            quad.vertices[i] = (destination.getX() + cornerX * destination.getWidth()) * 2.0F - 1.0F;
++            quad.vertices[i + 1] = 1.0F - (destination.getY() + cornerY * destination.getHeight()) * 2.0F;
++            quad.coordinates[i] = source.getX() + cornerX * source.getWidth();
++            quad.coordinates[i + 1] = bottomLeftOrigin ? 1.0F - textureY : textureY;
++        }
++        quads.push_back(quad);
++    }
++    return quads;
++}
++
+ std::pair<float, float> VideoLayout::getRelativePosition(float touchX, float touchY) {
++    if (!screens.empty()) {
++        float x = (touchX + 1.0F) / 2.0F;
++        float y = (touchY + 1.0F) / 2.0F;
++        // The last screen is drawn on top
++        for (auto it = screens.rbegin(); it != screens.rend(); ++it) {
++            const auto& [source, destination] = *it;
++            float relativeX = (x - destination.getX()) / destination.getWidth();
++            float relativeY = (y - destination.getY()) / destination.getHeight();
++            if (relativeX >= 0.0F && relativeX <= 1.0F && relativeY >= 0.0F && relativeY <= 1.0F) {
++                return {
++                    source.getX() + relativeX * source.getWidth(),
++                    source.getY() + relativeY * source.getHeight()
++                };
++            }
++        }
++        return {-10.0F, -10.0F};
++    }
++
+     float xMin = std::numeric_limits<float>::max();
+     float xMax = std::numeric_limits<float>::lowest();
+     float yMin = std::numeric_limits<float>::max();
+diff --git a/libretrodroid/src/main/cpp/videolayout.h b/libretrodroid/src/main/cpp/videolayout.h
+index e567388..315ff60 100644
+--- a/libretrodroid/src/main/cpp/videolayout.h
++++ b/libretrodroid/src/main/cpp/videolayout.h
+@@ -19,6 +19,8 @@
+ #define LIBRETRODROID_VIDEOLAYOUT_H
+ 
+ #include <array>
++#include <utility>
++#include <vector>
+ 
+ #include "utils/rect.h"
+ 
+@@ -42,6 +44,19 @@ public:
+ 
+     void updateRotation(float rotation);
+ 
++    /** Pairs of (source, destination), both from 0 to 1 with the origin at the top left. Empty uses the viewport. */
++    void updateScreens(std::vector<std::pair<Rect, Rect>> screens);
++
++    struct Quad {
++        std::array<float, 12> vertices;
++        std::array<float, 12> coordinates;
++    };
++
++    /** What has to be drawn on the last pass: the whole frame, or one quad per screen. */
++    std::vector<Quad> getForegroundQuads();
++
++    bool hasScreens() { return !screens.empty(); }
++
+     std::array<float, 12>& getForegroundVertices() { return foregroundVertices; }
+     std::array<float, 12>& getBackgroundVertices() { return backgroundVertices; }
+     std::array<float, 12>& getFramebufferVertices() { return framebufferVertices; }
+@@ -160,6 +175,8 @@ private:
+     unsigned screenHeight = 0;
+ 
+     unsigned viewportAlignment = V_ALIGN_CENTER;
++
++    std::vector<std::pair<Rect, Rect>> screens;
+ };
+ 
+ } // namespace libretrodroid
+diff --git a/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+index 7f7da44..f1d8da0 100644
+--- a/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -124,6 +124,7 @@ public class LibretroDroid {
+     public static native void setAudioEnabled(boolean enabled);
+     public static native void setShaderConfig(GLRetroShader shader);
+     public static native void setViewport(float x, float y, float width, float height);
++    public static native void setScreens(float[] rects);
+     public static native void setViewportAlignment(int viewportAlignment);
+ 
+     public static native byte[] serializeState();
+diff --git a/libretrodroid/src/main/java/com/swordfish/libretrodroid/session/LibretroDroidSession.kt b/libretrodroid/src/main/java/com/swordfish/libretrodroid/session/LibretroDroidSession.kt
+index 6fa213a..d3dbdb8 100644
+--- a/libretrodroid/src/main/java/com/swordfish/libretrodroid/session/LibretroDroidSession.kt
++++ b/libretrodroid/src/main/java/com/swordfish/libretrodroid/session/LibretroDroidSession.kt
+@@ -53,6 +53,16 @@ object LibretroDroidSession {
+         send { LibretroDroid.setViewport(rect.left, rect.top, rect.width(), rect.height()) }
+     }
+ 
++    /** Draws parts of the frame at independent positions. When empty, the whole frame is drawn inside [viewport]. */
++    var screens: List<ScreenRegion> by Delegates.observable(emptyList()) { _, _, value ->
++        val rects = value.toNativeRects()
++        send { LibretroDroid.setScreens(rects) }
++    }
++
++    private fun List<ScreenRegion>.toNativeRects(): FloatArray = flatMap { region ->
++        listOf(region.source, region.destination).flatMap { listOf(it.left, it.top, it.width(), it.height()) }
++    }.toFloatArray()
++
+     @MainThread
+     fun create(
+         config: SessionConfig,
+@@ -228,6 +238,7 @@ object LibretroDroidSession {
+         LibretroDroid.setAudioEnabled(audioEnabled)
+         LibretroDroid.setFrameSpeed(frameSpeed)
+         LibretroDroid.setViewport(viewport.left, viewport.top, viewport.width(), viewport.height())
++        LibretroDroid.setScreens(screens.toNativeRects())
+         LibretroDroid.setRumbleEnabled(config.rumbleEventsEnabled)
+         LibretroDroid.setViewportAlignment(config.viewportAlignment.value)
+ 
+diff --git a/libretrodroid/src/main/java/com/swordfish/libretrodroid/session/ScreenRegion.kt b/libretrodroid/src/main/java/com/swordfish/libretrodroid/session/ScreenRegion.kt
+new file mode 100644
+index 0000000..f265020
+--- /dev/null
++++ b/libretrodroid/src/main/java/com/swordfish/libretrodroid/session/ScreenRegion.kt
+@@ -0,0 +1,6 @@
++package com.swordfish.libretrodroid.session
++
++import android.graphics.RectF
++
++/** Part of the emulated frame and where it goes on the surface, both from 0 to 1. */
++class ScreenRegion(val source: RectF, val destination: RectF)

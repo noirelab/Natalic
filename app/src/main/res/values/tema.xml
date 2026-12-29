@@ -1,0 +1,9 @@
+<resources>
+    <color name="fundo">#090B10</color>
+    <color name="fundo_icone">#141A26</color>
+    <style name="Tema.Natalic" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fundo</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

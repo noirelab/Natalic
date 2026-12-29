@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
@@ -20,12 +21,21 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    lint { warningsAsErrors = false }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 dependencies {
-    // Commit fixo: a API de sessão ainda não saiu em release (0.14.0 é anterior a ela)
-    implementation("com.github.swordfish90:libretrodroid:ff29deb257")
-    implementation("androidx.activity:activity-ktx:1.10.1")
+    // LibretroDroid com um patch nosso: ver terceiros/libretrodroid. O .aar local não traz as dependências dele
+    implementation(files("libs/libretrodroid.aar"))
+    implementation("androidx.graphics:graphics-core:1.1.0-beta01")
+    implementation(platform("androidx.compose:compose-bom:2026.06.01"))
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.0")
+    testImplementation("junit:junit:4.13.2")
+    // O org.json do Android é só um esqueleto nos testes locais
+    testImplementation("org.json:json:20250517")
 }

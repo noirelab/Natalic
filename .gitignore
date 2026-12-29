@@ -10,4 +10,4 @@ local.properties
 *.sav
 bios*.bin
 firmware*.bin
-!app/src/debug/assets/motmot.nds
+!app/src/test/resources/motmot.nds

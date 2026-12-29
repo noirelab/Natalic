@@ -12,16 +12,18 @@ Requer JDK 17 e o Android SDK 36.
 ./gradlew assembleDebug
 ```
 
-O build de debug abre um homebrew embutido. Para testar outro jogo, copie um `.nds` para
-`Android/data/io.github.noirelab.natalic/files/` no aparelho.
+O app não traz jogos. Adicione seus arquivos `.nds` pelo botão de mais.
 
 ## Componentes de terceiros
 
 | Componente | Origem | Licença |
 | --- | --- | --- |
-| LibretroDroid | commit `ff29deb257`, via JitPack | GPL-3.0 |
+| LibretroDroid | commit `ff29deb257` com o patch de `terceiros/libretrodroid`, que também refaz o `.aar` | GPL-3.0 |
 | melonDS DS | buildbot do libretro, binários de 2026-12-28 (arm64-v8a) e 2026-12-29 (x86_64) | GPL-3.0 |
-| Motmotmotus 1.03 (só no debug) | github.com/cr0issant/Motmotmotus | GPL-3.0 |
+| Skins oficiais do Manic EMU | github.com/Manic-EMU/ManicEMUSkins, commit `63c04f92` | CC BY 4.0 |
+| Figtree | github.com/erikdkennedy/figtree | OFL 1.1 |
+| Lucide | lucide.dev | ISC |
+| Motmotmotus 1.03 (nos testes e na imagem das prévias de skin) | github.com/cr0issant/Motmotmotus | GPL-3.0 |
 
 SHA-256 dos cores em `app/src/main/jniLibs`:
 

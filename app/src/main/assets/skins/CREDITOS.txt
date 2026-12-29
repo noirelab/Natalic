@@ -1,0 +1,5 @@
+DS.manicskin e DS_FLEX.manicskin: skins oficiais do Manic EMU, sem alterações.
+Autor: Manic EMU. Origem: https://github.com/Manic-EMU/ManicEMUSkins (commit 63c04f92febba461d10ea16ef00b0f76199a5b20)
+Licença: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+
+NATALIC_clarinho, NATALIC_medio e NATALIC_forte: desenhadas para o Natalic, GPL-3.0, com ícones Lucide (ISC).
