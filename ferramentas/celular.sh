@@ -46,7 +46,7 @@ log() {
             dumpsys SurfaceFlinger --timestats -dump
             pid=$(pidof '"$pacote"':jogo)
             echo "@cpu $([ -n "$pid" ] && top -b -n 1 -p $pid -o %CPU -q | tail -1)"
-            echo "@mem $([ -n "$pid" ] && dumpsys meminfo $pid | grep "TOTAL PSS")"
+            echo "@mem $([ -n "$pid" ] && dumpsys meminfo $pid | grep -E "^ +TOTAL ")"
             echo "@bat $(dumpsys battery | grep temperature)"
             echo "@term $(dumpsys thermalservice | grep -m1 "Thermal Status")"
         ' </dev/null | tr -d '\r' | awk -v t="$((SECONDS - inicio))" '
@@ -55,7 +55,8 @@ log() {
             # Quadros que demoraram mais de 34 ms, ou seja, perderam pelo menos um a 60 por segundo
             /histogram/ { lendo = jogo && /^present2present / ; next }
             lendo && /ms=/ { for (i = 1; i <= NF; i++) { split($i, q, "ms="); total += q[2]; if (q[1] > 34) lentos += q[2] } }
-            /^@cpu/ { cpu = $2 } /^@mem/ { for (i = 1; i < NF; i++) if ($i == "PSS:") mem = $(i + 1) / 1024 }
+            # Memória que o Android não recupera sozinho: páginas alteradas mais as compactadas (swap). A ROM mapeada fica de fora
+            /^@cpu/ { cpu = $2 } /^@mem/ { mem = ($4 + $6) / 1024 }
             /^@bat/ { bat = $NF / 10 } /^@term/ { term = $NF }
             END { printf "%d,%s,%s,%s,%s,%s,%s\n", t, fps, total ? sprintf("%.1f", 100 * lentos / total) : "", cpu, mem ? sprintf("%d", mem) : "", bat, term }
         ' | tee -a "$csv"
