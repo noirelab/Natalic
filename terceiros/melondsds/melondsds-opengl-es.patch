@@ -100,6 +100,23 @@ index 8abec16..ba80310 100644
  
  RETRO_BEGIN_DECLS
  void glDrawBuffer(GLenum buf);
+diff --git a/src/libretro/config/console.cpp b/src/libretro/config/console.cpp
+index 73b7e24..bf71b16 100644
+--- a/src/libretro/config/console.cpp
++++ b/src/libretro/config/console.cpp
+@@ -700,7 +700,11 @@ static unique_ptr<melonDS::NDSCart::CartCommon> MelonDsDs::LoadNdsCart(const Cor
+     std::unique_ptr<melonDS::NDSCart::CartCommon> cart;
+     {
+         ZoneScopedN("NDSCart::ParseROM");
+-        cart = melonDS::NDSCart::ParseROM(reinterpret_cast<const uint8_t*>(rom.data()), rom.size(), nullptr, std::move(sdargs));
++        // The cart may write to its ROM, so it needs a mapping of its own
++        melonDS::ROMData mapped = ndsInfo.IsMapped() ? melonDS::MapROM(ndsInfo.GetPath().data(), rom.size()) : nullptr;
++        cart = mapped
++            ? melonDS::NDSCart::ParseROM(std::move(mapped), rom.size(), nullptr, std::move(sdargs))
++            : melonDS::NDSCart::ParseROM(reinterpret_cast<const uint8_t*>(rom.data()), rom.size(), nullptr, std::move(sdargs));
+     }
+ 
+     if (!cart) {
 diff --git a/src/libretro/core/core.cpp b/src/libretro/core/core.cpp
 index df32f07..6093b0b 100644
 --- a/src/libretro/core/core.cpp
@@ -299,3 +316,77 @@ index d2aec34..feb9750 100644
      }
      if (_openGlDebugAvailable) {
          retro::debug("OpenGL debugging extensions are available");
+diff --git a/src/libretro/retro/info.cpp b/src/libretro/retro/info.cpp
+index c55aa81..81b68c2 100644
+--- a/src/libretro/retro/info.cpp
++++ b/src/libretro/retro/info.cpp
+@@ -16,17 +16,36 @@ Copyright 2023 Jesse Talavera-Greenberg
+ 
+ #include "info.hpp"
+ 
++#include <cstdint>
+ #include <cstring>
+ #include <libretro.h>
+ 
+ retro::GameInfo::GameInfo(const retro_game_info& info) noexcept :
+     _path(info.path ? info.path : ""),
+-    _data(info.data && info.size ? std::make_unique<std::byte[]>(info.size) : nullptr),
+     _size(info.size),
+     _meta(info.meta ? info.meta : "")
+ {
+-    if (_data) {
+-        memcpy(_data.get(), info.data, info.size);
++    if (!info.data || !info.size)
++        return;
++
++    // Large ROMs are mapped straight from their file instead of being copied.
++    // Save data (always smaller than this) must be copied, as its file changes while we run.
++    constexpr size_t MIN_MAPPED_SIZE = 16 * 1024 * 1024;
++    if (info.size >= MIN_MAPPED_SIZE && info.size <= UINT32_MAX) {
++        _data = melonDS::MapROM(info.path, info.size);
++        if (_data && memcmp(_data.get(), info.data, info.size) == 0) {
++            // Comparing brought the whole file into our memory; a new mapping starts out empty
++            _data = nullptr;
++            _data = melonDS::MapROM(info.path, info.size);
++            if (_data)
++                return;
++        }
++
++        // The frontend may have patched the ROM after reading it, so the file isn't what we were given
++        _data = nullptr;
+     }
++
++    _data = std::make_unique<melonDS::u8[]>(info.size);
++    memcpy(_data.get(), info.data, info.size);
+ }
+ 
+diff --git a/src/libretro/retro/info.hpp b/src/libretro/retro/info.hpp
+index f5e8175..aa72dac 100644
+--- a/src/libretro/retro/info.hpp
++++ b/src/libretro/retro/info.hpp
+@@ -22,6 +22,8 @@
+ #include <string>
+ #include <string_view>
+ 
++#include <Utils.h>
++
+ #include "std/span.hpp"
+ 
+ struct retro_game_info;
+@@ -34,12 +36,14 @@ namespace retro {
+ 
+         std::string_view GetPath() const noexcept { return _path; }
+         std::span<const std::byte> GetData() const noexcept {
+-            return std::span(_data.get(), _size);
++            return std::span(reinterpret_cast<const std::byte*>(_data.get()), _size);
+         }
++        /// Whether the data is the file at \c GetPath() mapped to memory, rather than a copy of it.
++        bool IsMapped() const noexcept { return _data.get_deleter().MappedLength > 0; }
+         std::string_view GetMeta() const noexcept { return _meta; }
+     private:
+         std::string _path;
+-        std::unique_ptr<std::byte[]> _data;
++        melonDS::ROMData _data;
+         size_t _size;
+         std::string _meta;
+     };
