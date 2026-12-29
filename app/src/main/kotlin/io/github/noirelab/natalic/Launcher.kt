@@ -274,7 +274,8 @@ private fun Renomear(atual: String, aoFechar: () -> Unit, aoSalvar: (String) -> 
     Dialogo("Renomear jogo", null, aoFechar) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(24.dp)) {
             BasicTextField(
-                nome, { if (it.text.length <= MAIOR_NOME) nome = it },
+                // O nome que veio do arquivo pode já passar do limite: encurtar tem que funcionar
+                nome, { if (it.text.length <= maxOf(MAIOR_NOME, nome.text.length)) nome = it },
                 Modifier.fillMaxWidth().focoInicial().semantics { contentDescription = "Nome do jogo" },
                 textStyle = Tipo.corpo.copy(color = Cor.texto),
                 singleLine = true,

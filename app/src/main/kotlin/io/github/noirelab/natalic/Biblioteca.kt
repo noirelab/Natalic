@@ -36,6 +36,11 @@ class Jogo(val pasta: File) {
 
     /** Vazio volta ao nome que o jogo tinha ao ser adicionado. */
     fun renomear(nome: String) {
+        if (!dadosGravados) {
+            // Dados perdidos: gravar só o nome faria a próxima importação achar que está tudo certo e não refazer o resto
+            Rom.ler(rom)?.titulo?.let { dados.setProperty("titulo", it) }
+            dados.setProperty("adicionadoEm", rom.lastModified().toString())
+        }
         if (dados.getProperty("tituloOriginal") == null) dados.setProperty("tituloOriginal", titulo)
         dados.setProperty("titulo", nome.trim().ifEmpty { dados.getProperty("tituloOriginal") })
         dados.gravarEm(File(pasta, "dados.properties"))

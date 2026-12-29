@@ -115,6 +115,17 @@ class NucleoTest {
     }
 
     @Test
+    fun `renomear jogo com dados perdidos recupera titulo e data`() {
+        val pastaDoJogo = File(pasta, "jogos/${sha(demo)}").apply { mkdirs() }
+        File(pastaDoJogo, "jogo.nds").writeBytes(demo)
+        Jogo(pastaDoJogo).renomear("Outro")
+        assertEquals("Outro", Jogo(pastaDoJogo).titulo)
+        assertTrue(Jogo(pastaDoJogo).adicionadoEm > 0)
+        Jogo(pastaDoJogo).renomear("")
+        assertEquals("MOT MOT MOTUS", Jogo(pastaDoJogo).titulo)
+    }
+
+    @Test
     fun `restos de importacao interrompida sao apagados`() {
         val biblioteca = Biblioteca(File(pasta, "jogos"))
         File(pasta, "jogos/.importando-1").mkdirs()
