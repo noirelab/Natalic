@@ -11,3 +11,6 @@ local.properties
 bios*.bin
 firmware*.bin
 !app/src/test/resources/motmot.nds
+
+# Core para o emulador do PC, sem código-fonte correspondente conhecido
+app/src/debug/jniLibs/

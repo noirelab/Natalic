@@ -13,8 +13,11 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += "arm64-v8a" }
     }
+
+    // Só para o emulador do PC. O core x86_64 não vem no repositório: ver o README
+    buildTypes { debug { ndk { abiFilters += "x86_64" } } }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
