@@ -52,10 +52,6 @@ class EstadoLauncher(app: Application) : AndroidViewModel(app) {
     private val arquivosSkin = ArquivosSkin(app)
     private val ajustes = ArquivoAjustes(app)
 
-    // Uma operação por vez: uma listagem antiga nunca chega depois de uma mais nova
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val fila = Dispatchers.IO.limitedParallelism(1)
-
     /** Nulo até a primeira leitura terminar. */
     var jogos by mutableStateOf<List<Jogo>?>(null)
         private set
@@ -78,7 +74,10 @@ class EstadoLauncher(app: Application) : AndroidViewModel(app) {
     init {
         // Vem antes de qualquer importação porque a fila atende uma operação por vez
         viewModelScope.launch {
-            withContext(fila) { biblioteca.limparRestos() }
+            withContext(fila) {
+                biblioteca.limparRestos()
+                arquivosSkin.limparRestos()
+            }
             prepararSkins()
         }
     }
@@ -196,5 +195,14 @@ class EstadoLauncher(app: Application) : AndroidViewModel(app) {
             Log.w("Natalic", falha, e)
             erro = if (e is FalhaImportacao || e is SkinInvalida) e.message else falha
         }
+    }
+
+    private companion object {
+        /**
+         * Uma operação por vez: uma listagem antiga nunca chega depois de uma mais nova. Vale para o processo inteiro,
+         * porque uma cópia continua depois de a tela fechar, e a limpeza da próxima abertura precisa esperar por ela.
+         */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        val fila = Dispatchers.IO.limitedParallelism(1)
     }
 }

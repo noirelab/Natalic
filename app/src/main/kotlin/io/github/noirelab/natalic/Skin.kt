@@ -136,7 +136,8 @@ class Skin private constructor(val nome: String, private val versoes: Map<String
         private fun versao(dados: JSONObject, deitado: Boolean): VersaoSkin {
             val medida = dados.getJSONObject("mappingSize")
             val tamanho = Size(medida.numero("width"), medida.numero("height"))
-            if (tamanho.width < 1 || tamanho.height < 1) throw SkinInvalida("O tema informa um tamanho de tela inválido.")
+            // Uma proporção absurda estoura as medidas da prévia e fecha a tela em que o tema seria excluído
+            if (tamanho.width < 1 || tamanho.height < 1 || tamanho.width / tamanho.height !in 0.2f..5f) throw SkinInvalida("O tema informa um tamanho de tela inválido.")
             val folgaGeral = dados.optJSONObject("extendedEdges")
             val itens = dados.optJSONArray("items").objetos().also {
                 if (it.size > MAIS_ITENS) throw SkinInvalida("Este tema tem botões demais.")
@@ -249,6 +250,11 @@ class ArquivosSkin(private val raiz: File) {
         raiz.mkdirs()
     }
 
+    /** Apaga cópias interrompidas. Chamar uma vez, ao abrir o app, antes de qualquer importação. */
+    fun limparRestos() {
+        raiz.listFiles { f -> f.name.startsWith("importando") }.orEmpty().forEach { it.delete() }
+    }
+
     fun instalarEmbutidas(context: Context) {
         for ((id, nome) in SKINS_EMBUTIDAS) if (!File(raiz, "$id.skin").exists()) context.assets.open("skins/$nome").use(::importar)
         for (antiga in SKINS_SUBSTITUIDAS.keys) File(raiz, "$antiga.skin").delete()
@@ -256,9 +262,7 @@ class ArquivosSkin(private val raiz: File) {
 
     /** Skin escolhida em cada orientação (a chave diz se é deitado), para um jogo ou, sem ele, a padrão. */
     fun escolhas(jogo: Jogo?): Map<Boolean, String> {
-        val arquivo = arquivoDeEscolhas(jogo)
-        if (!arquivo.exists()) return emptyMap()
-        val dados = Properties().apply { arquivo.inputStream().use { load(it) } }
+        val dados = lerPropriedades(arquivoDeEscolhas(jogo))
         return buildMap { for (deitado in listOf(false, true)) dados.getProperty(chave(deitado))?.let { put(deitado, SKINS_SUBSTITUIDAS[it] ?: it) } }
     }
 
@@ -393,7 +397,9 @@ class ArquivosSkin(private val raiz: File) {
         ) reducao *= 2
         opcoes.inSampleSize = reducao
         opcoes.inJustDecodeBounds = false
-        return BitmapFactory.decodeByteArray(dados, 0, dados.size, opcoes)
+        val imagem = BitmapFactory.decodeByteArray(dados, 0, dados.size, opcoes) ?: return null
+        // Quem chama limita a memória pelo tamanho pedido, então a imagem não pode ficar maior que ele
+        return Bitmap.createScaledBitmap(imagem, minOf(imagem.width, largura), minOf(imagem.height, altura), true)
     }
 
     private fun arquivo(id: String): File? = id.takeIf { it.matches(Regex("[0-9a-f]{64}")) }?.let { File(raiz, "$it.skin") }

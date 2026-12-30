@@ -588,8 +588,7 @@ class JogoActivity : ComponentActivity() {
     }
 
     private fun lerLayouts(jogo: Jogo) {
-        if (!jogo.layouts.exists()) return
-        val dados = Properties().apply { jogo.layouts.inputStream().use { load(it) } }
+        val dados = lerPropriedades(jogo.layouts)
         for (deitado in listOf(false, true)) {
             Telas.entries.find { it.name == dados.getProperty(chaveDoLayout(deitado)) }?.let { layouts[deitado] = it }
         }

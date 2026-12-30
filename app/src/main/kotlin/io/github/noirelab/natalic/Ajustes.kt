@@ -2,7 +2,6 @@ package io.github.noirelab.natalic
 
 import android.content.Context
 import java.io.File
-import java.util.Properties
 
 /**
  * Preferências do app. Ficam em um arquivo próprio porque o jogo roda em outro processo, e
@@ -11,11 +10,9 @@ import java.util.Properties
 class ArquivoAjustes(private val arquivo: File) {
     constructor(context: Context) : this(File(context.filesDir, "ajustes.properties"))
 
-    private fun ler() = Properties().apply { if (arquivo.exists()) arquivo.inputStream().use { load(it) } }
+    fun ligado(chave: String): Boolean = lerPropriedades(arquivo).getProperty(chave) != "nao"
 
-    fun ligado(chave: String): Boolean = ler().getProperty(chave) != "nao"
-
-    fun mudar(chave: String, ligado: Boolean) = ler().apply { setProperty(chave, if (ligado) "sim" else "nao") }.gravarEm(arquivo)
+    fun mudar(chave: String, ligado: Boolean) = lerPropriedades(arquivo).apply { setProperty(chave, if (ligado) "sim" else "nao") }.gravarEm(arquivo)
 
     companion object {
         const val VIBRACAO = "vibracao"

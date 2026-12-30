@@ -191,4 +191,12 @@ class SkinTest {
             }
         }
     }
+
+    @Test
+    fun `recusa tema com proporcao absurda`() {
+        fun tema(largura: Int, altura: Int) = """{"name":"T","gameTypeIdentifier":"public.aoshuang.game.ds",
+            "representations":{"iphone":{"edgeToEdge":{"portrait":{"mappingSize":{"width":$largura,"height":$altura}}}}}}"""
+        for ((w, h) in listOf(100_000 to 1, 1 to 100_000)) assertTrue(runCatching { Skin.ler(tema(w, h)) }.exceptionOrNull() is SkinInvalida)
+        assertTrue(Skin.ler(tema(390, 844)).versao(deitado = false, tablet = false) != null)
+    }
 }

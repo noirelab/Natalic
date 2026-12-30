@@ -20,16 +20,7 @@ import java.util.zip.GZIPOutputStream
 
 /** Um jogo é uma pasta com a ROM, os saves e os dados. O nome da pasta é o SHA-256 da ROM. */
 class Jogo(val pasta: File) {
-    private val dados = Properties().apply {
-        val arquivo = File(pasta, "dados.properties")
-        try {
-            if (arquivo.exists()) arquivo.inputStream().use { load(it) }
-        } catch (erro: IllegalArgumentException) {
-            // Um jogo com dados corrompidos não pode esconder os outros; importar de novo refaz o arquivo
-            android.util.Log.w("Natalic", "Dados ilegíveis em $arquivo", erro)
-            clear()
-        }
-    }
+    private val dados = lerPropriedades(File(pasta, "dados.properties"))
     val dadosGravados: Boolean get() = !dados.isEmpty
     val id: String get() = pasta.name
     val titulo: String get() = dados.getProperty("titulo") ?: "Sem nome"
@@ -115,21 +106,21 @@ class Biblioteca(private val raiz: File) {
                 return existente
             }
 
+            val dados = File(provisoria, "dados.properties")
             Properties().apply {
                 setProperty("titulo", rom.titulo ?: nome.substringBeforeLast('.'))
                 setProperty("adicionadoEm", System.currentTimeMillis().toString())
-            }.gravarEm(File(provisoria, "dados.properties"))
+            }.gravarEm(dados)
             rom.icone?.let { pixels ->
                 val lado = Rom.LADO_ICONE
                 gravarPng(novo.icone, Bitmap.createBitmap(pixels, lado, lado, Bitmap.Config.ARGB_8888))
             }
-            // Uma pasta sem os dados é resto de uma exclusão ou cópia interrompida, mas pode ter saves
-            destino.listFiles().orEmpty().forEach { resto ->
-                val lugar = File(provisoria, resto.name)
-                if (!lugar.exists()) resto.renameTo(lugar)
-            }
-            destino.deleteRecursively()
-            if (!provisoria.renameTo(destino)) throw FalhaImportacao("Não consegui guardar “$nome”.")
+            // Uma pasta sem os dados pode ter saves, que não saem do lugar: só os arquivos novos entram nela.
+            // Os dados vão por último, porque são eles que marcam a pasta como completa
+            val guardou = if (destino.exists()) {
+                listOf(novo.icone, novo.rom, dados).filter { it.exists() }.all { it.renameTo(File(destino, it.name)) }
+            } else provisoria.renameTo(destino)
+            if (!guardou) throw FalhaImportacao("Não consegui guardar “$nome”.")
             return Jogo(destino)
         } finally {
             provisoria.deleteRecursively()
@@ -217,6 +208,19 @@ fun gravarPng(destino: File, imagem: Bitmap) {
     val saida = ByteArrayOutputStream()
     imagem.compress(Bitmap.CompressFormat.PNG, 100, saida)
     gravarAtomico(destino, saida.toByteArray())
+}
+
+/** Vazio quando o arquivo não existe ou se corrompeu: dados ilegíveis não podem impedir o app ou um jogo de abrir. */
+fun lerPropriedades(arquivo: File): Properties {
+    val dados = Properties()
+    if (!arquivo.exists()) return dados
+    try {
+        arquivo.inputStream().use { dados.load(it) }
+    } catch (erro: IllegalArgumentException) {
+        android.util.Log.w("Natalic", "Dados ilegíveis em $arquivo", erro)
+        dados.clear()
+    }
+    return dados
 }
 
 fun Properties.gravarEm(destino: File) {

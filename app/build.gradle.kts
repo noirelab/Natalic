@@ -25,6 +25,9 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // O Log do Android lança exceção nos testes locais
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 dependencies {

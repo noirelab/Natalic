@@ -99,6 +99,71 @@ class NucleoTest {
         assertEquals(1, biblioteca.listar().size)
     }
 
+    /** Sem banner, porque o ícone precisa do Bitmap do Android. */
+    private fun romSemBanner() = demo.copyOf().also {
+        it.fill(0, 0x68, 0x6C)
+        val crc = crc16(it, 0x15E)
+        it[0x15E] = crc.toByte()
+        it[0x15F] = (crc shr 8).toByte()
+    }
+
+    @Test
+    fun `importacao que falha no meio nao tira os saves do lugar`() {
+        val rom = romSemBanner()
+        val biblioteca = Biblioteca(File(pasta, "jogos"))
+        val jogo = Jogo(File(pasta, "jogos/${sha(rom)}"))
+        jogo.momentos.mkdirs()
+        File(jogo.momentos, "5.estado").writeBytes(byteArrayOf(3))
+        jogo.sram.writeBytes(byteArrayOf(1, 2))
+        // Uma pasta com conteúdo no lugar da ROM faz a troca falhar
+        File(jogo.rom, "x").mkdirs()
+        assertTrue(runCatching { biblioteca.importar(rom.inputStream(), "Demo.nds") }.exceptionOrNull() is FalhaImportacao)
+        assertArrayEquals(byteArrayOf(1, 2), jogo.sram.readBytes())
+        assertEquals(1, biblioteca.momentos(jogo).size)
+        assertFalse(Jogo(jogo.pasta).dadosGravados)
+    }
+
+    @Test
+    fun `importar jogo com dados corrompidos mantem os saves`() {
+        val rom = romSemBanner()
+        val biblioteca = Biblioteca(File(pasta, "jogos"))
+        val jogo = Jogo(File(pasta, "jogos/${sha(rom)}"))
+        jogo.momentos.mkdirs()
+        File(jogo.momentos, "5.estado").writeBytes(byteArrayOf(3))
+        File(jogo.pasta, "dados.properties").writeText("titulo=\\u12")
+        jogo.sram.writeBytes(byteArrayOf(1, 2))
+        jogo.rom.writeBytes(rom.copyOf(10))
+        val volta = biblioteca.importar(rom.inputStream(), "Demo.nds")
+        assertEquals("Demo", volta.titulo)
+        assertArrayEquals(rom, volta.rom.readBytes())
+        assertArrayEquals(byteArrayOf(1, 2), volta.sram.readBytes())
+        assertEquals(1, biblioteca.momentos(volta).size)
+        assertEquals(listOf(volta.id), File(pasta, "jogos").list()!!.toList())
+    }
+
+    private fun crc16(dados: ByteArray, ate: Int) = (0 until ate).fold(0xFFFF) { crc, i ->
+        (0 until 8).fold(crc xor (dados[i].toInt() and 0xFF)) { c, _ -> if (c and 1 != 0) c shr 1 xor 0xA001 else c shr 1 }
+    }
+
+    @Test
+    fun `ajustes corrompidos voltam ao padrao`() {
+        val arquivo = File(pasta, "ajustes.properties").apply { writeText("som=\\u12") }
+        val ajustes = ArquivoAjustes(arquivo)
+        assertTrue(ajustes.ligado(ArquivoAjustes.SOM))
+        ajustes.mudar(ArquivoAjustes.SOM, false)
+        assertFalse(ajustes.ligado(ArquivoAjustes.SOM))
+    }
+
+    @Test
+    fun `resto de importacao de tema e apagado sem tocar no resto`() {
+        val skins = ArquivosSkin(pasta)
+        File(pasta, "importando123.tmp").writeBytes(ByteArray(9))
+        File(pasta, "${"a".repeat(64)}.skin").writeBytes(ByteArray(9))
+        File(pasta, "skins.properties").writeText("em_pe=natalic")
+        skins.limparRestos()
+        assertEquals(setOf("${"a".repeat(64)}.skin", "skins.properties"), pasta.list()!!.toSet())
+    }
+
     @Test
     fun `renomear sobrevive a nova importacao e vazio volta ao original`() {
         val biblioteca = Biblioteca(File(pasta, "jogos"))
